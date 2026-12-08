@@ -99,6 +99,14 @@ export function normalizeTennis(payload) {
   }).filter(Boolean);
 }
 
+export function providerErrorMessage(error) {
+  if (typeof error === "string" && error.trim()) return error;
+  if (error && typeof error === "object") {
+    return text(error.message || error.code, "Provider rejected request");
+  }
+  return "Provider rejected request";
+}
+
 async function providerJson(url, key, headerName) {
   const response = await fetch(url, {
     headers: { [headerName]: key, accept: "application/json" },
@@ -106,7 +114,7 @@ async function providerJson(url, key, headerName) {
   });
   if (!response.ok) throw new Error(`Provider HTTP ${response.status}`);
   const body = await response.json();
-  if (body?.success === false || body?.error) throw new Error(text(body.error, "Provider rejected request"));
+  if (body?.success === false || body?.error) throw new Error(providerErrorMessage(body.error));
   return body;
 }
 
@@ -198,18 +206,31 @@ async function refreshKhl(env) {
   const from = utcDate(0);
   const to = utcDate(1);
   const url = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${from}&date_to=${to}&limit=100`;
+  const checkedAt = new Date().toISOString();
   try {
     const payload = await providerJson(url, `Bearer ${env.SPORTSTATS_API_KEY}`, "Authorization");
     if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
+    const events = normalizeKhl(payload);
     const snapshot = {
-      events: normalizeKhl(payload),
+      events,
       source: "SportStatsAPI (КХЛ)",
-      updatedAt: new Date().toISOString(),
+      updatedAt: checkedAt,
       message: null,
     };
     await env.SPORT_DATA.put("events:hockey:khl", JSON.stringify(snapshot), { expirationTtl: 21600 });
+    await env.SPORT_DATA.put("events:hockey:khl:status", JSON.stringify({
+      ok: true, checkedAt, eventCount: events.length, error: null,
+    }), { expirationTtl: 21600 });
   } catch (error) {
-    // Keep the previous KHL snapshot untouched if the provider is unavailable.
+    // Keep the last good KHL events; store a safe diagnostic without exposing secrets.
+    if (env.SPORT_DATA) {
+      await env.SPORT_DATA.put("events:hockey:khl:status", JSON.stringify({
+        ok: false,
+        checkedAt,
+        eventCount: null,
+        error: error?.message || "Ошибка SportStatsAPI",
+      }), { expirationTtl: 21600 });
+    }
   }
 }
 
@@ -285,18 +306,23 @@ export default {
           };
         }
       } else if (sport === "hockey") {
-        const [nhl, khl] = await Promise.all([
+        const [nhl, khl, khlStatus] = await Promise.all([
           env.SPORT_DATA.get("events:hockey", "json"),
           env.SPORT_DATA.get("events:hockey:khl", "json"),
+          env.SPORT_DATA.get("events:hockey:khl:status", "json"),
         ]);
         const parts = [nhl, khl].filter(Boolean);
-        if (parts.length) {
+        if (parts.length || khlStatus) {
+          const messages = parts.map((part) => part.message).filter(Boolean);
+          if (khlStatus && !khlStatus.ok && khlStatus.error) {
+            messages.push(`КХЛ: SportStatsAPI — ${khlStatus.error}`);
+          }
           snapshot = {
             events: [...new Map(parts.flatMap((part) => part.events || []).map((event) => [event.id, event])).values()]
               .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-            source: parts.map((part) => part.source).filter(Boolean).join(" + "),
+            source: parts.map((part) => part.source).filter(Boolean).join(" + ") || "Источники хоккея",
             updatedAt: parts.map((part) => part.updatedAt).filter(Boolean).sort().at(-1) || "—",
-            message: parts.map((part) => part.message).filter(Boolean).join("; ") || null,
+            message: messages.join("; ") || null,
           };
         }
       } else {
