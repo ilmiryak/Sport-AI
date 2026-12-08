@@ -141,3 +141,22 @@ test("D1 repository handles empty batches and rejects missing binding", async ()
   });
   await assert.rejects(() => archiveCompletedMatches(null, [football], NOW), /DB is not configured/);
 });
+
+
+test("football/hockey feed archiver excludes tennis and uses normalized feed IDs", async () => {
+  const { archiveFootballAndHockeyFeed } = await import("./archive.js");
+  const calls = [];
+  const db = {
+    prepare(sql) { return { bind(...values) { calls.push({ sql, values }); return { sql, values }; } }; },
+    async batch(statements) { calls.push({ batchSize: statements.length }); },
+  };
+  const result = await archiveFootballAndHockeyFeed(db, [
+    { ...football, id: "sportapi-football-101" },
+    { ...football, sport: "Хоккей", source: "SportStatsAPI", status: "Finished", id: "sportstats-khl-202" },
+    { sport: "Теннис", source: "Live Tennis API", status: "completed", id: "tennis-303" },
+  ], NOW);
+  assert.deepEqual(result, { accepted: 2, rejected: 0 });
+  assert.equal(calls.at(-1).batchSize, 2);
+  assert.match(calls[0].sql, /ON CONFLICT\\(match_id\\) DO UPDATE/);
+  assert.equal(calls[0].values[0], "SportAPI.ai:sportapi-football-101");
+});
