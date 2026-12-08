@@ -28,12 +28,12 @@ Published terms: https://sportstatsapi.com/legal/terms/
 - Section 10 prohibits reselling/redistributing the raw feed, competing APIs and bulk database products. Showing data within the user's own product is not redistribution.
 - Section 12 says source-specific licence/attribution conditions remain applicable. The response may include `meta.sources`; preserve and honour any required source credit.
 - Section 15 states that from 1 January 2027 the Free plan is limited to 30 requests/day for the whole account, matches from 3 days back to 3 days ahead, and no live scores. Until 31 December 2026 the published limit is 100 requests/day.
-- The current Worker cron runs every 30 minutes and calls the KHL endpoint once each time: up to 48 KHL requests/day. Therefore the current KHL polling schedule will exceed the published Free-plan daily limit from 1 January 2027 unless changed or the account plan changes.
+- The Worker cron remains every 30 minutes, but the feature branch now runs the KHL request only when the scheduled UTC minute is `00`: at most 24 KHL requests/day. The KHL date window is limited to today through three days ahead, matching the published Free-plan forward range. Manual `/admin/refresh` still performs a KHL refresh when explicitly invoked. These changes are feature-branch only and have not been deployed.
 
 Decision:
 - Historical storage of factual KHL results is expressly permitted under the published terms, but commercial use requires a paid plan/pay-per-call.
 - Do not enable the archive for a commercial product on the Free plan.
-- Before 1 January 2027, decide whether to reduce KHL polling to no more than 24 calls/day (for example, once per hour) or use a plan with sufficient quota. No cron or polling change is made in this PR.
+- Feature-branch implementation: KHL polling once per UTC hour, date window today through +3 days. Global 30-minute cron is unchanged. The production Worker remains unchanged.
 
 Sources:
 - https://sportstatsapi.com/legal/terms/
@@ -46,7 +46,7 @@ Documentation examples and schemas confirm field names and status vocabularies, 
 Current polling windows:
 - Football: today and tomorrow (2 provider calls per refresh).
 - NHL: today and tomorrow (2 provider calls per refresh).
-- KHL: today through seven days ahead (1 provider call per refresh).
+- KHL: today through three days ahead (1 provider call per hourly refresh in the feature branch).
 
 The archive hook sees only events already present in those existing responses. It does not backfill older days. A match whose final result is published only after it falls outside the query window may be missed.
 
