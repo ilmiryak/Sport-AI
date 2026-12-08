@@ -137,5 +137,6 @@ test("tennis archive score validator retains sets and per-set games", () => {
   assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, 3], [4]] }), null);
   assert.equal(normalizeTennisArchiveScore({ sets: [2], games: [[6], [4]] }), null);
   assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, "x"], [4, 6]] }), null);
+  assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, null], [4, 6]] }), null);
   assert.equal(normalizeTennisArchiveScore(null), null);
 });
