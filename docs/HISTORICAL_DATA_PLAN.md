@@ -7,7 +7,7 @@ The Worker stores short-lived current-event snapshots in Cloudflare KV with a si
 Provider-specific completion rules are documented in `docs/PROVIDER_COMPLETION_RULES.md`:
 - SportAPI.ai supplies football and NHL events.
 - SportStatsAPI supplies the KHL rolling seven-day window.
-- Live Tennis API free access is limited to live/upcoming lists; completed-match history is not included in the normal free tier.
+- Live Tennis API FREE access is limited to live/upcoming lists; completed-match history requires BASIC/History access. The current Worker polls only live/upcoming, so tennis finals are not reliably available to archive on the current plan.
 
 ## Goal
 
@@ -37,7 +37,9 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - Provider-specific status rules and automated allowlist tests are documented.
 - SportStatsAPI documents KHL normalized final codes `final`, `final_overtime`, and `final_penalties`; raw `Finished` is also accepted.
 - Live Tennis API documents `sets`, `games`, and a separate `outcome`. The current Worker feed still exposes only simplified score fields, so full score validation is required before tennis archive ingestion.
-- Tests use representative fixtures, not verified captured final-result payloads from every provider. Real-payload validation remains open.
+- SportStatsAPI OpenAPI confirms KHL `status_code` final values `final`, `final_overtime`, and `final_penalties`; raw `Finished` remains a documented final candidate. Live Tennis API documents the full score shape and separate `outcome` field.
+- Tests use representative fixtures, not captured final-result payloads from every provider. Real-payload validation remains open.
+- The archive helper now requires an explicit tennis `outcome`; retired/walkover/default rows are labelled with quality flags and must be excluded from ordinary win/loss training labels.
 - No provider polling, cron or KV behavior was changed.
 
 ### Phase 2 — D1 archive foundation
@@ -47,8 +49,8 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - `backend/worker/src/archive.js` contains provider-specific final-status gates, UTC/participant/score validation, full tennis score retention, deterministic identity fallback and idempotent D1 batch upsert.
 - `backend/worker/src/archive.test.js` covers status gates, incomplete results, tennis outcomes, fallback identity and mocked repository batching.
 - The main feature-branch `wrangler.toml` contains the D1 binding `DB`. This configuration is not deployed to production.
-- A separate read-only smoke Worker and Wrangler config were added. It queries only whether the `matches` table exists; it does not write data, call sports APIs, use KV or schedule cron.
-- A dedicated PR workflow deploys only that separate smoke Worker. Real D1 connectivity is not yet confirmed until the workflow succeeds and its endpoint returns `d1: connected` and `matches_table: present`.
+- A separate smoke Worker and Wrangler config were added. Its GET endpoint checks the table; its token-protected POST endpoint performs a temporary INSERT/SELECT/DELETE cycle. It has no KV binding, cron or provider API calls.
+- The dedicated PR workflow successfully deployed the isolated Worker and completed the authenticated INSERT/SELECT/DELETE test. The temporary row was deleted. D1 connectivity and write permissions are confirmed.
 - Archive ingestion remains disconnected from the production Worker entry point.
 
 ### Phase 3 — controlled ingestion
@@ -76,4 +78,4 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 
 ## Current decision
 
-The D1 schema is provisioned and its table/indexes are verified. The binding exists only in the feature branch. A separate read-only smoke Worker is prepared for the real connection check. Do not merge the PR or enable archive writes until the smoke check succeeds, real final provider payloads are validated, and provider retention/training rights are reviewed.
+The D1 schema is provisioned and its table/indexes are verified. The binding exists only in the feature branch. The isolated authenticated D1 INSERT/SELECT/DELETE integration test has passed and leaves no test row. Do not merge the PR or enable archive writes until representative real final payloads are validated, provider retention/training rights are reviewed, and tennis history access is resolved. The current FREE tennis feed does not include completed-match history, and the Worker does not poll a completed-results endpoint.
