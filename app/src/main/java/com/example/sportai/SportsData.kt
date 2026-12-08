@@ -31,7 +31,16 @@ data class FeedResult(
 )
 
 class EspnScoreboardProvider {
-    suspend fun load(sport: String): FeedResult = withContext(Dispatchers.IO) {
+    private val cache = mutableMapOf<String, Pair<Long, FeedResult>>()
+
+    suspend fun load(sport: String): FeedResult {
+        synchronized(cache) {
+            val cached = cache[sport]
+            if (cached != null && System.currentTimeMillis() - cached.first < 60_000L) {
+                return cached.second
+            }
+        }
+        val result = withContext(Dispatchers.IO) {
         val path = when (sport) {
             "Футбол" -> "soccer/eng.1"
             "Теннис" -> "tennis/atp"
@@ -101,6 +110,9 @@ class EspnScoreboardProvider {
         } finally {
             connection?.disconnect()
         }
+        }
+        synchronized(cache) { cache[sport] = System.currentTimeMillis() to result }
+        return result
     }
 
     private fun now(): String = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date())
