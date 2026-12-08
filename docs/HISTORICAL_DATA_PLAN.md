@@ -42,11 +42,12 @@ Add indexes for (sport, start_time_utc), (sport, completed_at), and (source, pro
 - Current tests use representative fixture objects, not a verified captured final-match payload from each provider. Do not claim real-payload validation is complete.
 - No provider polling, cron, KV behavior, or archive writes were changed.
 
-### Phase 2 — D1 archive foundation
-- Create the D1 database and configure a Worker binding.
-- Add schema migrations and repository tests.
-- Add idempotent upsert logic behind a feature flag or disabled-by-default binding check.
-- Keep existing KV feed behavior unchanged.
+### Phase 2 — D1 archive foundation (schema drafted; database not provisioned)
+- Initial SQLite migration is drafted at `backend/worker/migrations/0001_create_matches.sql`.
+- The migration defines normalized match fields, a unique provider-event constraint, and lookup indexes; it stores no raw provider payloads.
+- SQL syntax and primary/unique-key behavior were checked locally with SQLite.
+- D1 database creation, Worker binding, repository/upsert code, and repository tests are not yet implemented.
+- Do not enable archive writes until Phase 1 remaining blockers are cleared.
 
 ### Phase 3 — controlled ingestion
 - Archive only verified completed events already present in fetched responses.
@@ -71,4 +72,4 @@ Add indexes for (sport, start_time_utc), (sport, completed_at), and (source, pro
 
 ## Current decision
 
-KHL final status codes and the Live Tennis score schema are confirmed from provider documentation. Remaining blockers before archive ingestion: inspect representative real final-result payloads (especially tennis outcomes and score arrays), add sport-specific score-quality validation, and verify provider retention/training rights. D1 writes remain disabled until these checks pass.
+KHL final status codes and the Live Tennis score schema are confirmed from provider documentation. A strict tennis archive score-shape validator and KHL status-code tests have been added, but they are not yet wired into ingestion. Remaining blockers before archive ingestion: inspect representative real final-result payloads (especially tennis outcomes and score arrays), verify provider retention/training rights, then implement and test idempotent D1 upserts. The D1 schema migration is drafted only; no D1 database/binding exists and archive writes remain disabled.
