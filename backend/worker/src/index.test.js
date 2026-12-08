@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, mergeDailyEvents } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -21,6 +21,23 @@ test("hockey normalizer preserves overtime status and score", () => {
   assert.equal(event.status, "AOT");
   assert.equal(event.homeScore, "3");
   assert.equal(event.league, "NHL");
+});
+
+test("KHL normalizer maps SportStatsAPI match fields", () => {
+  const [event] = normalizeKhl({ data: [{
+    id: 4901, league_id: "l49c", league_name: "Russia: KHL",
+    start_at: "2026-12-08T16:30:00Z", status: "3rd Period",
+    home_team: { id: 1, name: "Avangard Omsk", display_name: "Avangard Omsk", score: 3 },
+    away_team: { id: 2, name: "Bars Kazan", display_name: "Bars Kazan", score: 2 },
+  }] });
+  assert.equal(event.id, "sportstats-khl-4901");
+  assert.equal(event.sport, "Хоккей");
+  assert.equal(event.league, "Russia: KHL");
+  assert.equal(event.homeName, "Avangard Omsk");
+  assert.equal(event.awayName, "Bars Kazan");
+  assert.equal(event.homeScore, "3");
+  assert.equal(event.status, "3rd Period");
+  assert.equal(event.source, "SportStatsAPI");
 });
 
 test("tennis normalizer does not invent a score when it is absent", () => {
