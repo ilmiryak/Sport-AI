@@ -146,15 +146,15 @@ async function refreshTennis(env, scheduledTime) {
   try {
     const payload = await providerJson(url, env.LIVETENNISAPI_KEY, "X-API-Key");
     const events = normalizeTennis(payload);
-    const previous = env.SPORT_DATA ? await env.SPORT_DATA.get("events:tennis", "json") : null;
-    const merged = [...(previous?.events || []), ...events];
-    await saveSnapshot(env, "tennis", merged, ["Live Tennis API"], []);
+    if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
+    const snapshot = { events, source: "Live Tennis API", updatedAt: new Date().toISOString(), message: null };
+    await env.SPORT_DATA.put(`events:tennis:${status}`, JSON.stringify(snapshot), { expirationTtl: 21600 });
   } catch (error) {
-    const previous = env.SPORT_DATA ? await env.SPORT_DATA.get("events:tennis", "json") : null;
     const message = error?.message || "ошибка Live Tennis API";
+    const previous = env.SPORT_DATA ? await env.SPORT_DATA.get(`events:tennis:${status}`, "json") : null;
     if (previous && env.SPORT_DATA) {
       previous.message = `Последнее обновление не удалось: ${message}`;
-      await env.SPORT_DATA.put("events:tennis", JSON.stringify(previous), { expirationTtl: 21600 });
+      await env.SPORT_DATA.put(`events:tennis:${status}`, JSON.stringify(previous), { expirationTtl: 21600 });
     }
   }
 }
@@ -177,7 +177,25 @@ export default {
       const sport = url.searchParams.get("sport");
       if (!Object.hasOwn(SPORTS, sport)) return json({ error: "unsupported_sport", supported: Object.keys(SPORTS) }, 400);
       if (!env.SPORT_DATA) return json({ error: "storage_not_configured" }, 503);
-      const snapshot = await env.SPORT_DATA.get(`events:${sport}`, "json");
+      let snapshot;
+      if (sport === "tennis") {
+        const [live, upcoming] = await Promise.all([
+          env.SPORT_DATA.get("events:tennis:live", "json"),
+          env.SPORT_DATA.get("events:tennis:upcoming", "json"),
+        ]);
+        const parts = [live, upcoming].filter(Boolean);
+        if (parts.length) {
+          snapshot = {
+            events: [...new Map(parts.flatMap((part) => part.events || []).map((event) => [event.id, event])).values()]
+              .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+            source: "Live Tennis API",
+            updatedAt: parts.map((part) => part.updatedAt).sort().at(-1) || "—",
+            message: parts.map((part) => part.message).filter(Boolean).join("; ") || null,
+          };
+        }
+      } else {
+        snapshot = await env.SPORT_DATA.get(`events:${sport}`, "json");
+      }
       if (!snapshot) return json({ events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." }, 200);
       return json(snapshot, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
     }
