@@ -53,7 +53,7 @@ export function isFinalNhlStatus(status) {
 // SportStatsAPI's documented raw KHL status is "Finished". Do not infer a
 // final result from status_code until its exact enum is verified.
 export function isFinalKhlStatus(status) {
-  return String(status ?? "").trim().toLowerCase() === "finished";
+  return ["finished", "final", "final_overtime", "final_penalties"].includes(String(status ?? "").trim().toLowerCase());
 }
 
 export function isFinalTennisStatus(status) {
