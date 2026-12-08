@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { archiveCompletedMatches, archiveFootballAndHockeyFeed, buildArchiveRecord } from "./archive.js";
+import { normalizeKhl } from "./index.js";
 
 const NOW = "2026-12-09T12:00:00.000Z";
 
@@ -49,6 +50,26 @@ test("archive rejects live, unknown, incomplete and malformed football results",
   assert.equal(buildArchiveRecord({ ...football, homeScore: null }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, startTime: "tomorrow" }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, awayName: "" }, NOW), null);
+});
+
+test("KHL provider-shaped Finished result passes normalizer and archive validation", () => {
+  const [event] = normalizeKhl({ data: [{
+    id: 987654,
+    league_name: "Russia: Khl",
+    start_at: "2026-12-08T16:30:00Z",
+    status: "Finished",
+    home_team: { display_name: "Sochi", score: 2 },
+    away_team: { display_name: "Magnitogorsk", score: 4 },
+  }] });
+  assert.equal(event.source, "SportStatsAPI");
+  assert.equal(event.providerEventId, "987654");
+  assert.equal(event.status, "Finished");
+  const row = buildArchiveRecord(event, NOW);
+  assert.equal(row.matchId, "SportStatsAPI:987654");
+  assert.equal(row.sport, "hockey");
+  assert.equal(row.homeScore, "2");
+  assert.equal(row.awayScore, "4");
+  assert.equal(row.completedAt, NOW);
 });
 
 test("archive accepts documented KHL final codes and raw Finished", () => {
