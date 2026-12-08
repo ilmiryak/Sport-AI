@@ -76,7 +76,7 @@ KHL final status codes and the Live Tennis score schema are confirmed from provi
 
 ### Phase 2 implementation progress — isolated foundation prepared
 
-- Added `backend/worker/src/archive.js` with provider-specific final-status gates, UTC/participant/score validation, full tennis score retention, deterministic identity fallback, and a D1 batch upsert using `ON CONFLICT(match_id) DO UPDATE`.
+- Added `backend/worker/src/archive.js` with provider-specific final-status gates, UTC/participant/score validation, full tennis score retention, deterministic identity fallback, and a D1 batch upsert using `ON CONFLICT(match_id) DO UPDATE`. It accepts both internal sport keys and the Russian sport labels currently emitted by the live feed.
 - Added `backend/worker/src/archive.test.js` covering accepted/rejected statuses, incomplete scores, tennis score/outcome preservation, fallback identity, and repository batching.
 - The archive repository is intentionally not imported by the production Worker entry point and is not called by cron or refresh handlers.
 - The existing migration remains unchanged and is not applied to any live database.
