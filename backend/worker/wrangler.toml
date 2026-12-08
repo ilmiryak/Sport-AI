@@ -2,17 +2,12 @@ name = "sport-master-ai-data"
 main = "src/index.js"
 compatibility_date = "2026-12-08"
 
+[[kv_namespaces]]
+binding = "SPORT_DATA"
+id = "a05c1fc83e9e486b9c802130d1e5e85d"
+
 [observability]
 enabled = true
 
 [triggers]
 crons = ["*/30 * * * *"]
-
-# Before deployment, create a Cloudflare KV namespace and add:
-# [[kv_namespaces]]
-# binding = "SPORT_DATA"
-# id = "YOUR_KV_NAMESPACE_ID"
-#
-# Then add provider credentials as Worker secrets:
-# npx wrangler secret put SPORTAPI_KEY
-# npx wrangler secret put LIVETENNISAPI_KEY
