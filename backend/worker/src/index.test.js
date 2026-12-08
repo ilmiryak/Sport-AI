@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -81,4 +81,11 @@ test("failed refresh with no successful dates does not replace existing events",
   const previous = [{ id: "kept", startTime: "2026-12-08T10:00:00Z" }];
   const merged = mergeDailyEvents(previous, [], []);
   assert.deepEqual(merged, previous);
+});
+
+test("provider error parser extracts a useful message from API error objects", () => {
+  assert.equal(providerErrorMessage({ code: "QUOTA_EXCEEDED", message: "Daily limit reached" }), "Daily limit reached");
+  assert.equal(providerErrorMessage({ code: "UNAUTHORIZED" }), "UNAUTHORIZED");
+  assert.equal(providerErrorMessage("Access denied"), "Access denied");
+  assert.equal(providerErrorMessage(null), "Provider rejected request");
 });
