@@ -115,17 +115,25 @@ fun SportMasterApp() {
         }
     }
 
-    LaunchedEffect(selectedSport) {
-        feed = null
-    }
-
     LaunchedEffect(selectedSport, selectedSection, isForeground) {
         if (selectedSection == "События" && isForeground) {
+            feed = null
             refreshFeed(force = false)
             while (true) {
                 delay(60_000L)
                 refreshFeed(force = false)
             }
+        } else if (selectedSection == "Аналитика") {
+            feed = null
+            val savedEvents = withContext(Dispatchers.IO) {
+                runCatching { database.getEvents(selectedSport) }.getOrDefault(emptyList())
+            }
+            feed = FeedResult(
+                events = savedEvents,
+                source = "Локальная история",
+                updatedAt = "Данные из памяти устройства",
+                message = if (savedEvents.isEmpty()) "Для этого вида спорта пока нет сохранённых событий." else null
+            )
         }
     }
 
