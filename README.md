@@ -4,7 +4,14 @@ Android application for sports-event analysis. The initial scope is football, te
 
 ## Current status
 
-This repository currently contains an Android Jetpack Compose starter screen and a GitHub Actions workflow for building a debug APK. It does **not** yet contain the complete data-ingestion service, sports-data provider integrations, prediction/analysis agents, backend, authentication or automated scheduling. Those components must be implemented and tested before the app can be considered operational.
+The Android app now has a Jetpack Compose dashboard with Events, Analytics and Sources sections. It requests scoreboard data from public ESPN site endpoints for:
+- Football: English Premier League, La Liga, Bundesliga, Serie A, Ligue 1 and UEFA Champions League.
+- Tennis: ATP and WTA.
+- Ice hockey: NHL.
+
+The app shows event names, participants, available scores/status, source and update time. Responses are cached in memory for 60 seconds. Network failures and unavailable competitions are surfaced instead of being replaced with sample data.
+
+**Important limitations:** ESPN's site endpoints are public but undocumented and are not a guaranteed or officially supported developer API. Availability, coverage and response formats can change. Coverage is not complete for every tournament. The app does not yet have a historical statistics database, odds feed, prediction engine, backend, authentication or automated server-side scheduler. The current build is an early prototype, not a finished betting-analysis product.
 
 ## Android project
 
@@ -30,17 +37,17 @@ The project enables AndroidX in the root `gradle.properties` file.
 
 ## Planned implementation stages
 
-1. Stabilize the Android build and project structure.
+1. Stabilize the build and add automated tests for data parsing and network failure handling.
 2. Define domain models and local persistence for fixtures, teams/players, odds and analysis results.
-3. Implement independent adapters for documented, legally accessible sports-data APIs; keep provider keys out of source control.
-4. Add backend/API and scheduled data refresh with caching, rate-limit handling and source attribution.
-5. Implement and evaluate analysis modules for football, tennis and hockey. Treat outputs as probabilities/estimates, not guaranteed outcomes.
-6. Build screens for events, markets, analysis, source health and settings.
-7. Add automated tests, security checks and reproducible APK releases.
+3. Evaluate independent, documented sports-data providers with clear redistribution and commercial-use terms. Keep provider keys out of source control.
+4. Add a backend/API only where required, with scheduled refresh, caching, rate-limit handling and source health monitoring.
+5. Build historical datasets and implement measurable analysis modules for football, tennis and hockey. Validate predictions against held-out results; do not present untested estimates as reliable forecasts.
+6. Add markets (match result, totals, handicaps), odds comparison and clear explanations of available data.
+7. Add security checks, privacy controls, documentation and reproducible APK releases.
 
 ## Data-source policy
 
-Prefer free tiers and public APIs with clear terms of use. Free access, quotas and API availability can change; verify each provider's current documentation before integration. Do not scrape sites or bypass access controls. Never commit API keys, passwords or private credentials.
+Prefer free tiers and public APIs with clear terms of use. Free access, quotas and API availability can change; verify each provider's current documentation before integration. Do not scrape sites or bypass access controls. Never commit API keys, passwords or private credentials. Treat undocumented endpoints as experimental and do not rely on them as the sole source of truth.
 
 ## Disclaimer
 
