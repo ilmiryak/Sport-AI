@@ -50,40 +50,52 @@ internal fun parseBackendFeed(
     sourceName: String = "SPORT MASTER AI Backend"
 ): FeedResult {
     return try {
-        val root = JSONObject(payload)
+        val root = JSONObject(payload.trim())
         val array = root.optJSONArray("events")
-        val events = buildList {
-            if (array != null) {
-                for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    val id = item.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: continue
-                    val home = item.optString("homeName").takeIf { it.isNotBlank() && it != "null" } ?: continue
-                    val away = item.optString("awayName").takeIf { it.isNotBlank() && it != "null" } ?: continue
-                    add(
-                        SportEvent(
-                            id = id,
-                            sport = item.optString("sport", sport).ifBlank { sport },
-                            league = item.optString("league", "Турнир не указан"),
-                            name = item.optString("name", "$home — $away"),
-                            startTime = item.optString("startTime"),
-                            status = item.optString("status", "Статус не указан"),
-                            homeName = home,
-                            awayName = away,
-                            homeScore = item.optString("homeScore").takeIf { it.isNotBlank() && it != "null" },
-                            awayScore = item.optString("awayScore").takeIf { it.isNotBlank() && it != "null" },
-                            source = item.optString("source", sourceName)
-                        )
-                    )
-                }
+        val events = mutableListOf<SportEvent>()
+
+        fun JSONObject.stringValue(key: String, fallback: String = ""): String {
+            if (!has(key) || isNull(key)) return fallback
+            return opt(key)?.toString()?.takeIf { it.isNotBlank() && it != "null" } ?: fallback
+        }
+
+        if (array != null) {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.stringValue("id")
+                val home = item.stringValue("homeName")
+                val away = item.stringValue("awayName")
+                // Ignore incomplete records instead of displaying a broken event.
+                if (id.isBlank() || home.isBlank() || away.isBlank()) continue
+
+                events += SportEvent(
+                    id = id,
+                    sport = item.stringValue("sport", sport),
+                    league = item.stringValue("league", "Турнир не указан"),
+                    name = item.stringValue("name", "$home — $away"),
+                    startTime = item.stringValue("startTime"),
+                    status = item.stringValue("status", "Статус не указан"),
+                    homeName = home,
+                    awayName = away,
+                    homeScore = item.stringValue("homeScore").ifBlank { null },
+                    awayScore = item.stringValue("awayScore").ifBlank { null },
+                    source = item.stringValue("source", sourceName)
+                )
             }
         }
+
         FeedResult(
             events = events,
-            source = root.optString("source", sourceName),
-            updatedAt = root.optString("updatedAt", "—"),
-            message = root.optString("message").takeIf { it.isNotBlank() && it != "null" }
+            source = root.stringValue("source", sourceName),
+            updatedAt = root.stringValue("updatedAt", "—"),
+            message = root.stringValue("message").ifBlank { null }
         )
-    } catch (_: Exception) {
-        FeedResult(emptyList(), sourceName, "—", "Сервер вернул данные в неизвестном формате.")
+    } catch (error: Exception) {
+        FeedResult(
+            emptyList(),
+            sourceName,
+            "—",
+            "Сервер вернул данные в неизвестном формате: ${error.message ?: "ошибка разбора JSON"}"
+        )
     }
 }
