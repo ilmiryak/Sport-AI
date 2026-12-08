@@ -86,7 +86,8 @@ export function buildArchiveRecord(match, now = new Date().toISOString()) {
   if (providerSport === "tennis") {
     const scoreDetail = match.scoreDetail;
     if (!validTennisScore(scoreDetail)) return null;
-    outcome = outcome || "completed";
+    // The provider exposes settlement outcome separately from lifecycle status.
+    // Never infer a normal completed match when that field is absent.
     if (!TENNIS_OUTCOMES.has(outcome)) return null;
     homeScore = Number(scoreDetail.sets[0]);
     awayScore = Number(scoreDetail.sets[1]);
@@ -108,6 +109,9 @@ export function buildArchiveRecord(match, now = new Date().toISOString()) {
     awayName,
   };
   const qualityFlags = clean(match.providerEventId) ? [] : ["deterministic_fallback_id"];
+  if (providerSport === "tennis" && outcome !== "completed") {
+    qualityFlags.push(`non_standard_tennis_outcome:${outcome}`);
+  }
 
   return {
     matchId: stableMatchId(identity),
