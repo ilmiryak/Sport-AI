@@ -38,7 +38,9 @@ function archiveSport(match) {
   if (sport === "tennis" || sport === "теннис") return "tennis";
   if (sport === "nhl" || sport === "khl") return sport;
   if (sport === "hockey" || sport === "хоккей") {
-    return source.includes("sportstatsapi") ? "khl" : "nhl";
+    if (source.includes("sportstatsapi")) return "khl";
+    if (source.includes("sportapi.ai")) return "nhl";
+    return null;
   }
   return null;
 }
