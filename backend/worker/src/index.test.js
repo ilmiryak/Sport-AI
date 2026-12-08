@@ -98,7 +98,7 @@ test("provider-specific final status allowlists reject live and unknown states",
   for (const status of ["FT", "AOT", "AP"]) assert.equal(isFinalNhlStatus(status), true);
   for (const status of ["NS", "P1", "P2", "P3", "OT", "POST", "CANC", "SUSP", "ABD", "unknown"]) assert.equal(isFinalNhlStatus(status), false);
 
-  assert.equal(isFinalKhlStatus("Finished"), true);
+  for (const status of ["Finished", "final", "final_overtime", "final_penalties"]) assert.equal(isFinalKhlStatus(status), true);
   for (const status of ["Not Started", "1st Period", "2nd Period", "3rd Period", "Over Time", "awaiting_result", "FT", "unknown", ""]) {
     assert.equal(isFinalKhlStatus(status), false);
   }
