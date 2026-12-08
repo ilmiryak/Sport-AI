@@ -151,8 +151,8 @@ test("football/hockey feed archiver excludes tennis and uses normalized feed IDs
     async batch(statements) { calls.push({ batchSize: statements.length }); },
   };
   const result = await archiveFootballAndHockeyFeed(db, [
-    { ...football, id: "sportapi-football-101" },
-    { ...football, sport: "Хоккей", source: "SportStatsAPI", status: "Finished", id: "sportstats-khl-202" },
+    { ...football, providerEventId: null, id: "sportapi-football-101" },
+    { ...football, providerEventId: null, sport: "Хоккей", source: "SportStatsAPI", status: "Finished", id: "sportstats-khl-202" },
     { sport: "Теннис", source: "Live Tennis API", status: "completed", id: "tennis-303" },
   ], NOW);
   assert.deepEqual(result, { accepted: 2, rejected: 0 });
