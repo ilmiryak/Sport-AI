@@ -21,10 +21,11 @@ function list(payload) {
 function text(value, fallback = "") {
   return value == null ? fallback : String(value);
 }
-function eventBase({ id, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, source }) {
+function eventBase({ id, providerEventId, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, source }) {
   if (!id || !homeName || !awayName) return null;
   return {
     id: String(id),
+    providerEventId: providerEventId == null ? null : String(providerEventId),
     sport,
     league: text(league, "Турнир не указан"),
     name: `${homeName} — ${awayName}`,
@@ -86,6 +87,7 @@ export function hasValidFinalScore(homeScore, awayScore) {
 export function normalizeFootball(payload) {
   return list(payload).map((m) => eventBase({
     id: `sportapi-football-${m.id}`,
+    providerEventId: m.id,
     sport: SPORTS.football,
     league: m.league_name,
     startTime: m.kickoff_utc || m.datetime || m.date,
@@ -101,6 +103,7 @@ export function normalizeFootball(payload) {
 export function normalizeHockey(payload) {
   return list(payload).map((m) => eventBase({
     id: `sportapi-hockey-${m.id}`,
+    providerEventId: m.id,
     sport: SPORTS.hockey,
     league: m.league?.name || m.league?.slug,
     startTime: m.start,
@@ -123,6 +126,7 @@ export function normalizeKhl(payload) {
     const fallbackId = [startTime, homeName, awayName].map((value) => text(value).trim()).join("|");
     return eventBase({
       id: `sportstats-khl-${providerId ?? fallbackId}`,
+      providerEventId: providerId,
       sport: SPORTS.hockey,
       league: m.league_name || "КХЛ",
       startTime,
