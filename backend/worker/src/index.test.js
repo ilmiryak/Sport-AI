@@ -8,6 +8,8 @@ test("football normalizer maps names, UTC time and scores", () => {
     status: "FT", home_team: "Arsenal", away_team: "Leeds", home_score: 2, away_score: 1,
   }] });
   assert.equal(event.id, "sportapi-football-12");
+  assert.equal(event.providerEventId, "12");
+  assert.equal(JSON.parse(JSON.stringify(event)).providerEventId, "12");
   assert.equal(event.homeName, "Arsenal");
   assert.equal(event.awayScore, "1");
   assert.equal(event.startTime, "2026-12-08T19:00:00Z");
@@ -18,6 +20,7 @@ test("hockey normalizer preserves overtime status and score", () => {
     id: 21, league: { name: "NHL" }, start: "2026-12-08T20:00:00Z",
     status: "AOT", home: { name: "Home", score: 3 }, away: { name: "Away", score: 2 },
   }] });
+  assert.equal(event.providerEventId, "21");
   assert.equal(event.status, "AOT");
   assert.equal(event.homeScore, "3");
   assert.equal(event.league, "NHL");
@@ -31,6 +34,7 @@ test("KHL normalizer maps SportStatsAPI match fields", () => {
     away_team: { id: 2, name: "Bars Kazan", display_name: "Bars Kazan", score: 2 },
   }] });
   assert.equal(event.id, "sportstats-khl-4901");
+  assert.equal(event.providerEventId, "4901");
   assert.equal(event.sport, "Хоккей");
   assert.equal(event.league, "Russia: KHL");
   assert.equal(event.homeName, "Avangard Omsk");
