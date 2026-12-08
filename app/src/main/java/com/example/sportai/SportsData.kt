@@ -211,7 +211,8 @@ class EspnScoreboardProvider : SportsDataSource {
 
 
 /** ESPN tennis boards nest matches inside tournament groupings, unlike team sports. */
-internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): List<SportEvent> = try {
+internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): List<SportEvent> {
+    return try {
     val root = JSONObject(payload)
     val tournaments = root.optJSONArray("events") ?: return emptyList()
     val result = mutableListOf<SportEvent>()
@@ -295,4 +296,5 @@ internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): 
     result.distinctBy { it.id }
 } catch (_: Exception) {
     emptyList()
+}
 }
