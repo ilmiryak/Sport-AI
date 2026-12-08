@@ -26,7 +26,8 @@ fun LazyListScope.AnalyticsSection(
     onSportSelected: (String) -> Unit
 ) {
     val sports = listOf("Футбол", "Теннис", "Хоккей")
-    val teams = events.flatMap { listOf(it.homeName, it.awayName) }
+    val sportEvents = events.filter { it.sport == selectedSport }
+    val teams = sportEvents.flatMap { listOf(it.homeName, it.awayName) }
         .filter { it.isNotBlank() }
         .distinctBy { it.lowercase() }
         .take(8)
@@ -65,7 +66,7 @@ fun LazyListScope.AnalyticsSection(
         }
     } else {
         items(teams, key = { "form-$it" }) { team ->
-            val summary = remember(team, events) { MatchStatistics.summarize(team, events, 10) }
+            val summary = remember(team, sportEvents) { MatchStatistics.summarize(team, sportEvents, 10) }
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
                 modifier = Modifier.fillMaxWidth()
