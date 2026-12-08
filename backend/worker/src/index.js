@@ -198,7 +198,7 @@ async function refreshTennis(env, scheduledTime) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
@@ -206,6 +206,19 @@ export default {
         "access-control-allow-methods": "GET, OPTIONS",
         "access-control-allow-headers": "content-type",
       } });
+    }
+    if (url.pathname === "/admin/refresh") {
+      if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+      if (!env.REFRESH_TOKEN || request.headers.get("authorization") !== `Bearer ${env.REFRESH_TOKEN}`) {
+        return json({ error: "unauthorized" }, 401);
+      }
+      const tasks = [
+        refreshFootball(env),
+        refreshHockey(env),
+        refreshTennis(env, Date.now()),
+      ];
+      ctx.waitUntil(Promise.allSettled(tasks));
+      return json({ status: "refresh_started", message: "Обновление данных запущено." }, 202);
     }
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
     if (url.pathname === "/health") {
