@@ -280,7 +280,7 @@ fun EventCard(event: SportEvent) {
             if (event.homeName.isNotBlank() || event.awayName.isNotBlank()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }, color = Accent, fontWeight = FontWeight.Bold)
+                    Text((if (event.sport == "Теннис") "Сеты " else "") + listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }, color = Accent, fontWeight = FontWeight.Bold)
                     Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
             } else {
