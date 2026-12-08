@@ -181,7 +181,7 @@ export async function archiveFootballAndHockeyFeed(db, matches, now = new Date()
     return ["football", "футбол", "hockey", "хоккей", "nhl", "khl"].includes(sport);
   }).map((match) => ({
     ...match,
-    providerEventId: match.providerEventId || match.id || null,
+    providerEventId: match.providerEventId ?? null,
   }));
   return archiveCompletedMatches(db, eligible, now);
 }
