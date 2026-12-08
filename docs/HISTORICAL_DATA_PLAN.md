@@ -73,3 +73,12 @@ Add indexes for (sport, start_time_utc), (sport, completed_at), and (source, pro
 ## Current decision
 
 KHL final status codes and the Live Tennis score schema are confirmed from provider documentation. A strict tennis archive score-shape validator and KHL status-code tests have been added, but they are not yet wired into ingestion. Remaining blockers before archive ingestion: inspect representative real final-result payloads (especially tennis outcomes and score arrays), verify provider retention/training rights, then implement and test idempotent D1 upserts. The D1 schema migration is drafted only; no D1 database/binding exists and archive writes remain disabled.
+
+### Phase 2 implementation progress — isolated foundation prepared
+
+- Added `backend/worker/src/archive.js` with provider-specific final-status gates, UTC/participant/score validation, full tennis score retention, deterministic identity fallback, and a D1 batch upsert using `ON CONFLICT(match_id) DO UPDATE`.
+- Added `backend/worker/src/archive.test.js` covering accepted/rejected statuses, incomplete scores, tennis score/outcome preservation, fallback identity, and repository batching.
+- The archive repository is intentionally not imported by the production Worker entry point and is not called by cron or refresh handlers.
+- The existing migration remains unchanged and is not applied to any live database.
+- These tests use a mocked D1 binding. They verify application logic and SQL upsert intent, not Cloudflare D1 runtime behavior.
+- Remaining before production: provision a real D1 database, apply the migration, run an integration test against that database, capture/validate real final provider records, and verify provider retention/training rights. Cloudflare account access is not available in this workflow, so database creation/binding and live D1 verification are not claimed complete.
