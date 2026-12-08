@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, mergeDailyEvents } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -38,4 +38,30 @@ test("tennis normalizer does not invent a score when it is absent", () => {
 test("normalizers discard incomplete rows", () => {
   assert.deepEqual(normalizeFootball({ data: [{ id: 1, home_team: "Only one team" }] }), []);
   assert.deepEqual(normalizeHockey({ data: null }), []);
+});
+
+
+test("daily merge keeps prior events for dates whose requests failed", () => {
+  const previous = [
+    { id: "old-today", startTime: "2026-12-08T10:00:00Z" },
+    { id: "old-tomorrow", startTime: "2026-12-09T10:00:00Z" },
+  ];
+  const fresh = [{ id: "new-today", startTime: "2026-12-08T11:00:00Z" }];
+  const merged = mergeDailyEvents(previous, fresh, ["2026-12-08"]);
+  assert.deepEqual(merged.map((event) => event.id), ["new-today", "old-tomorrow"]);
+});
+
+test("successful empty date removes old events only for that date", () => {
+  const previous = [
+    { id: "today", startTime: "2026-12-08T10:00:00Z" },
+    { id: "tomorrow", startTime: "2026-12-09T10:00:00Z" },
+  ];
+  const merged = mergeDailyEvents(previous, [], ["2026-12-08"]);
+  assert.deepEqual(merged.map((event) => event.id), ["tomorrow"]);
+});
+
+test("failed refresh with no successful dates does not replace existing events", () => {
+  const previous = [{ id: "kept", startTime: "2026-12-08T10:00:00Z" }];
+  const merged = mergeDailyEvents(previous, [], []);
+  assert.deepEqual(merged, previous);
 });

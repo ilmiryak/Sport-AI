@@ -103,6 +103,35 @@ async function saveSnapshot(env, sport, events, sources, errors) {
   return snapshot;
 }
 
+// Replace only dates successfully fetched. Events from failed dates remain available.
+export function mergeDailyEvents(previousEvents = [], freshEvents = [], replacedDates = []) {
+  const replaced = new Set(replacedDates);
+  const retained = previousEvents.filter((event) =>
+    !replaced.has(String(event.startTime || "").slice(0, 10))
+  );
+  return [...new Map([...retained, ...freshEvents].map((event) => [event.id, event])).values()]
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
+async function persistDailySnapshot(env, sport, freshEvents, successfulDates, errors) {
+  const key = `events:${sport}`;
+  const previous = await env.SPORT_DATA.get(key, "json");
+
+  // If every request failed, keep the last known data and its original freshness timestamp.
+  if (successfulDates.length === 0) {
+    if (previous) {
+      previous.message = `Последнее обновление не удалось: ${errors.join("; ")}`;
+      await env.SPORT_DATA.put(key, JSON.stringify(previous), { expirationTtl: 21600 });
+    } else {
+      await saveSnapshot(env, sport, [], ["SportAPI.ai"], errors);
+    }
+    return;
+  }
+
+  const merged = mergeDailyEvents(previous?.events || [], freshEvents, successfulDates);
+  await saveSnapshot(env, sport, merged, ["SportAPI.ai"], errors);
+}
+
 function utcDate(offsetDays = 0) {
   const date = new Date(Date.now() + offsetDays * 86400000);
   return date.toISOString().slice(0, 10);
@@ -116,11 +145,16 @@ async function refreshFootball(env) {
   ));
   const events = [];
   const errors = [];
-  for (const result of results) {
-    if (result.status === "fulfilled") events.push(...normalizeFootball(result.value));
-    else errors.push(result.reason?.message || "ошибка SportAPI.ai");
-  }
-  await saveSnapshot(env, "football", events, ["SportAPI.ai"], errors);
+  const successfulDates = [];
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") {
+      successfulDates.push(dates[index]);
+      events.push(...normalizeFootball(result.value));
+    } else {
+      errors.push(result.reason?.message || "ошибка SportAPI.ai");
+    }
+  });
+  await persistDailySnapshot(env, "football", events, successfulDates, errors);
 }
 
 async function refreshHockey(env) {
@@ -131,11 +165,16 @@ async function refreshHockey(env) {
   ));
   const events = [];
   const errors = [];
-  for (const result of results) {
-    if (result.status === "fulfilled") events.push(...normalizeHockey(result.value));
-    else errors.push(result.reason?.message || "ошибка SportAPI.ai");
-  }
-  await saveSnapshot(env, "hockey", events, ["SportAPI.ai"], errors);
+  const successfulDates = [];
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") {
+      successfulDates.push(dates[index]);
+      events.push(...normalizeHockey(result.value));
+    } else {
+      errors.push(result.reason?.message || "ошибка SportAPI.ai");
+    }
+  });
+  await persistDailySnapshot(env, "hockey", events, successfulDates, errors);
 }
 
 async function refreshTennis(env, scheduledTime) {
