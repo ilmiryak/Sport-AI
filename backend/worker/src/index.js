@@ -279,10 +279,15 @@ async function refreshHockey(env) {
   await archiveFeedIfEnabled(env, events);
 }
 
+export function isKhlScheduledRefreshDue(scheduledTime) {
+  const date = new Date(scheduledTime);
+  return Number.isFinite(date.getTime()) && date.getUTCMinutes() === 0;
+}
+
 async function refreshKhl(env) {
   if (!env.SPORTSTATS_API_KEY) return;
   const from = utcDate(0);
-  const to = utcDate(7);
+  const to = utcDate(3);
   const url = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${from}&date_to=${to}&future=true&limit=100`;
   const checkedAt = new Date().toISOString();
   try {
@@ -435,7 +440,7 @@ export default {
     const tasks = [
       refreshFootball(env),
       refreshHockey(env),
-      refreshKhl(env),
+      ...(isKhlScheduledRefreshDue(controller.scheduledTime) ? [refreshKhl(env)] : []),
       refreshTennis(env, controller.scheduledTime),
     ];
     ctx.waitUntil(Promise.allSettled(tasks));
