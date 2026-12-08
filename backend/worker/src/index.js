@@ -2,7 +2,7 @@ const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, OPTIONS",
-  "access-control-allow-headers": "content-type",
+  "access-control-allow-headers": "authorization, content-type",
 };
 const SPORTS = {
   football: "Футбол",
@@ -209,6 +209,12 @@ async function persistDailySnapshot(env, sport, freshEvents, successfulDates, er
   await saveSnapshot(env, sport, merged, ["SportAPI.ai"], errors);
 }
 
+export function isValidIsoDate(value) {
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function utcDate(offsetDays = 0) {
   const date = new Date(Date.now() + offsetDays * 86400000);
   return date.toISOString().slice(0, 10);
@@ -327,6 +333,43 @@ export default {
     if (url.pathname === "/admin" && request.method === "GET") {
       const page = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SPORT MASTER AI</title><body style="font:16px sans-serif;max-width:420px;margin:40px auto;padding:16px"><h2>Ручное обновление данных</h2><p>Введите секретный ключ REFRESH_TOKEN, сохранённый в Cloudflare.</p><input id="token" type="password" autocomplete="off" placeholder="Секретный ключ" style="box-sizing:border-box;width:100%;padding:12px"><button id="run" style="margin-top:12px;padding:12px;width:100%">Запустить обновление</button><pre id="result" style="white-space:pre-wrap"></pre><script>document.getElementById('run').onclick=async()=>{const r=document.getElementById('result');r.textContent='Запуск...';try{const x=await fetch('/admin/refresh',{method:'POST',headers:{Authorization:'Bearer '+document.getElementById('token').value}});r.textContent=await x.text()}catch(e){r.textContent='Ошибка запроса: '+e.message}}</script></body></html>`;
       return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/admin/khl-history") {
+      if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+      if (!env.REFRESH_TOKEN || request.headers.get("authorization") !== `Bearer ${env.REFRESH_TOKEN}`) {
+        return json({ error: "unauthorized" }, 401);
+      }
+      const date = url.searchParams.get("date");
+      if (!isValidIsoDate(date)) {
+        return json({ error: "invalid_date", message: "Укажите дату в формате YYYY-MM-DD." }, 400);
+      }
+      if (!env.SPORTSTATS_API_KEY) return json({ error: "provider_not_configured" }, 503);
+      try {
+        const providerUrl = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${date}&date_to=${date}&limit=100`;
+        const payload = await providerJson(providerUrl, `Bearer ${env.SPORTSTATS_API_KEY}`, "Authorization");
+        const events = normalizeKhl(payload).map((event) => ({
+          id: event.id,
+          league: event.league,
+          startTime: event.startTime,
+          status: event.status,
+          homeName: event.homeName,
+          awayName: event.awayName,
+          homeScore: event.homeScore,
+          awayScore: event.awayScore,
+          source: event.source,
+        }));
+        return json({
+          date,
+          source: "SportStatsAPI",
+          count: events.length,
+          events,
+        }, 200, { "cache-control": "no-store" });
+      } catch (error) {
+        return json({
+          error: "provider_request_failed",
+          detail: providerErrorMessage(error),
+        }, 502, { "cache-control": "no-store" });
+      }
     }
     if (url.pathname === "/admin/refresh") {
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
