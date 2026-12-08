@@ -211,6 +211,7 @@ async function refreshKhl(env) {
     const payload = await providerJson(url, `Bearer ${env.SPORTSTATS_API_KEY}`, "Authorization");
     if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
     const events = normalizeKhl(payload);
+    const meta = payload?.meta || {};
     const snapshot = {
       events,
       source: "SportStatsAPI (КХЛ)",
@@ -219,7 +220,14 @@ async function refreshKhl(env) {
     };
     await env.SPORT_DATA.put("events:hockey:khl", JSON.stringify(snapshot), { expirationTtl: 21600 });
     await env.SPORT_DATA.put("events:hockey:khl:status", JSON.stringify({
-      ok: true, checkedAt, eventCount: events.length, error: null,
+      ok: true,
+      checkedAt,
+      eventCount: events.length,
+      providerTotal: Number.isFinite(meta.total) ? meta.total : null,
+      providerWarnings: Array.isArray(meta.warnings) ? meta.warnings : [],
+      responseDataIsArray: Array.isArray(payload?.data),
+      query: { leagueId: "l49c", dateFrom: from, dateTo: to, limit: 100 },
+      error: null,
     }), { expirationTtl: 21600 });
   } catch (error) {
     // Keep the last good KHL events; store a safe diagnostic without exposing secrets.
@@ -327,6 +335,10 @@ export default {
               ok: khlStatus.ok,
               checkedAt: khlStatus.checkedAt || null,
               eventCount: khlStatus.eventCount ?? null,
+              providerTotal: khlStatus.providerTotal ?? null,
+              providerWarnings: khlStatus.providerWarnings || [],
+              responseDataIsArray: khlStatus.responseDataIsArray ?? null,
+              query: khlStatus.query || null,
               error: khlStatus.error || null,
             } : null,
           };
