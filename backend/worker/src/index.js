@@ -323,6 +323,12 @@ export default {
             source: parts.map((part) => part.source).filter(Boolean).join(" + ") || "Источники хоккея",
             updatedAt: parts.map((part) => part.updatedAt).filter(Boolean).sort().at(-1) || "—",
             message: messages.join("; ") || null,
+            khlStatus: khlStatus ? {
+              ok: khlStatus.ok,
+              checkedAt: khlStatus.checkedAt || null,
+              eventCount: khlStatus.eventCount ?? null,
+              error: khlStatus.error || null,
+            } : null,
           };
         }
       } else {
