@@ -78,7 +78,7 @@ class MatchStatisticsTest {
     fun tennisDoesNotCountEqualScoresAsDraws() {
         val events = listOf(
             event("1", "2026-01-01", "Final", "Alpha", "Beta", "2", "0", "Теннис"),
-            event("2", "2026-01-02", "Final", "Gamma", "Alpha", "0", "2", "Теннис"),
+            event("2", "2026-01-02", "Final", "Gamma", "Alpha", "2", "0", "Теннис"),
             event("3", "2026-01-03", "Final", "Alpha", "Delta", "1", "1", "Теннис")
         )
 
