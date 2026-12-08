@@ -1,7 +1,12 @@
 name: Run isolated D1 integration smoke test
 
 on:
-  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/worker/src/d1-smoke.js"
+      - "backend/worker/wrangler.d1-smoke.toml"
+      - ".github/workflows/cloudflare-d1-smoke.yml"
 
 permissions:
   contents: read
