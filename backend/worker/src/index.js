@@ -1,3 +1,5 @@
+import { archiveFootballAndHockeyFeed } from "./archive.js";
+
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
@@ -171,6 +173,23 @@ async function providerJson(url, key, headerName) {
   return body;
 }
 
+// Optional, explicitly disabled-by-default durable archive. Uses only results already fetched.
+async function archiveFeedIfEnabled(env, events) {
+  if (env.D1_ARCHIVE_ENABLED !== "true") return;
+  if (!env.DB) {
+    console.error("D1 archive is enabled but DB binding is missing");
+    return;
+  }
+  try {
+    const result = await archiveFootballAndHockeyFeed(env.DB, events);
+    if (result.accepted || result.rejected) {
+      console.log("D1 archive batch", JSON.stringify(result));
+    }
+  } catch (error) {
+    console.error("D1 archive write failed", providerErrorMessage(error));
+  }
+}
+
 async function saveSnapshot(env, sport, events, sources, errors) {
   if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
   const snapshot = {
@@ -232,6 +251,7 @@ async function refreshFootball(env) {
     }
   });
   await persistDailySnapshot(env, "football", events, successfulDates, errors);
+  await archiveFeedIfEnabled(env, events);
 }
 
 async function refreshHockey(env) {
@@ -252,6 +272,7 @@ async function refreshHockey(env) {
     }
   });
   await persistDailySnapshot(env, "hockey", events, successfulDates, errors);
+  await archiveFeedIfEnabled(env, events);
 }
 
 async function refreshKhl(env) {
@@ -272,6 +293,7 @@ async function refreshKhl(env) {
       message: null,
     };
     await env.SPORT_DATA.put("events:hockey:khl", JSON.stringify(snapshot), { expirationTtl: 21600 });
+    await archiveFeedIfEnabled(env, events);
     await env.SPORT_DATA.put("events:hockey:khl:status", JSON.stringify({
       ok: true,
       checkedAt,
