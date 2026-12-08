@@ -39,9 +39,7 @@ class MatchStatisticsTest {
             event("7", "2026-01-07", "Halftime", "Alpha", "Theta", "1", "1"),
             event("8", "2026-01-08", "AET", "Alpha", "Iota", "2", "1")
         )
-
         val result = MatchStatistics.summarize("Alpha", events)
-
         assertEquals(4, result.matches)
         assertEquals(2, result.wins)
         assertEquals(1, result.draws)
@@ -62,12 +60,8 @@ class MatchStatisticsTest {
 
     @Test
     fun returnsZeroRatesWhenNoCompletedMatchesExist() {
-        val events = listOf(
-            event("1", "2026-01-01", "In Progress", "Alpha", "Beta", "1", "0")
-        )
-
+        val events = listOf(event("1", "2026-01-01", "In Progress", "Alpha", "Beta", "1", "0"))
         val result = MatchStatistics.summarize("Alpha", events)
-
         assertEquals(0, result.matches)
         assertEquals(0.0, result.winRate, 0.0)
         assertEquals(0.0, result.drawRate, 0.0)
@@ -81,9 +75,7 @@ class MatchStatisticsTest {
             event("2", "2026-01-02", "Final", "Gamma", "Alpha", "2", "0", "Теннис"),
             event("3", "2026-01-03", "Final", "Alpha", "Delta", "1", "1", "Теннис")
         )
-
         val result = MatchStatistics.summarize("Alpha", events)
-
         assertEquals(2, result.matches)
         assertEquals(1, result.wins)
         assertEquals(0, result.draws)
@@ -93,14 +85,34 @@ class MatchStatisticsTest {
     }
 
     @Test
+    fun tennisInvalidEqualScoreDoesNotConsumeRecentMatchLimit() {
+        val events = mutableListOf(
+            event("tie", "2026-02-20", "Final", "Alpha", "Beta", "1", "1", "Теннис")
+        )
+        repeat(10) { index ->
+            events += event(
+                "valid-$index",
+                "2026-02-${(19 - index).toString().padStart(2, '0')}",
+                "Final",
+                "Alpha",
+                "Opponent $index",
+                "2",
+                "0",
+                "Теннис"
+            )
+        }
+        val result = MatchStatistics.summarize("Alpha", events, limit = 10)
+        assertEquals(10, result.matches)
+        assertEquals(10, result.wins)
+    }
+
+    @Test
     fun hockeyFinalAfterOvertimeIsCountedAsCompleted() {
         val events = listOf(
             event("1", "2026-01-01", "Final/OT", "Alpha", "Beta", "3", "2", "Хоккей"),
             event("2", "2026-01-02", "Final/SO", "Gamma", "Alpha", "1", "2", "Хоккей")
         )
-
         val result = MatchStatistics.summarize("Alpha", events)
-
         assertEquals(2, result.matches)
         assertEquals(2, result.wins)
         assertEquals(0, result.draws)

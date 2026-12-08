@@ -28,6 +28,11 @@ object MatchStatistics {
             .filter { isCompleted(it.status) }
             .filter { it.homeScore?.toIntOrNull() != null && it.awayScore?.toIntOrNull() != null }
             .filter { it.homeName.equals(team, ignoreCase = true) || it.awayName.equals(team, ignoreCase = true) }
+            // Equal tennis scores are ambiguous/incomplete, so remove them before applying the sample limit.
+            .filter {
+                !it.sport.equals("Теннис", ignoreCase = true) ||
+                    it.homeScore!!.toInt() != it.awayScore!!.toInt()
+            }
             .sortedByDescending { it.startTime }
             .take(limit)
             .toList()
@@ -46,15 +51,11 @@ object MatchStatistics {
             when {
                 teamScore > opponentScore -> wins++
                 teamScore < opponentScore -> losses++
-                event.sport.equals("Теннис", ignoreCase = true) -> Unit
                 else -> draws++
             }
         }
 
-        // Equal tennis scores are ambiguous/incomplete for a winner-based summary,
-        // so they are excluded rather than being misreported as draws.
-        val countedMatches = wins + draws + losses
-        return TeamFormSummary(team, countedMatches, wins, draws, losses)
+        return TeamFormSummary(team, wins + draws + losses, wins, draws, losses)
     }
 
     private fun isCompleted(status: String): Boolean {
