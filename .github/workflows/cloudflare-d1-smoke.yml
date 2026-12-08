@@ -1,19 +1,13 @@
-name: Deploy isolated D1 smoke Worker
+name: Run isolated D1 integration smoke test
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "backend/worker/src/d1-smoke.js"
-      - "backend/worker/wrangler.d1-smoke.toml"
-      - ".github/workflows/cloudflare-d1-smoke.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  deploy-d1-smoke:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+  d1-integration-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,10 +20,35 @@ jobs:
       - name: Install Worker dependencies
         working-directory: backend/worker
         run: npm install
-      - name: Deploy isolated D1 smoke Worker
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: backend/worker
-          command: deploy --config wrangler.d1-smoke.toml
+      - name: Validate test token
+        env:
+          D1_TEST_TOKEN: ${{ secrets.D1_TEST_TOKEN }}
+        run: |
+          if [ -z "$D1_TEST_TOKEN" ]; then
+            echo "Missing GitHub Actions secret: D1_TEST_TOKEN"
+            exit 1
+          fi
+          if [ "${#D1_TEST_TOKEN}" -lt 32 ]; then
+            echo "D1_TEST_TOKEN must contain at least 32 characters"
+            exit 1
+          fi
+      - name: Deploy isolated Worker and run insert/read/delete test
+        working-directory: backend/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_TEST_TOKEN: ${{ secrets.D1_TEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$D1_TEST_TOKEN" | npx wrangler secret put D1_TEST_TOKEN --config wrangler.d1-smoke.toml
+          DEPLOY_LOG="$(npx wrangler deploy --config wrangler.d1-smoke.toml 2>&1)"
+          printf '%s\n' "$DEPLOY_LOG"
+          WORKER_URL="$(printf '%s\n' "$DEPLOY_LOG" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
+          if [ -z "$WORKER_URL" ]; then
+            echo "Could not determine the deployed workers.dev URL from Wrangler output."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST "$WORKER_URL/run" \
+            --header "Authorization: Bearer $D1_TEST_TOKEN" \
+            --header "Content-Type: application/json"
