@@ -9,6 +9,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,6 +20,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,41 +51,80 @@ fun SportAITheme(content: @Composable () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun SportMasterApp() {
     var selectedSport by remember { mutableStateOf("Футбол") }
     var selectedSection by remember { mutableStateOf("События") }
-    var refreshKey by remember { mutableIntStateOf(0) }
     var feed by remember { mutableStateOf<FeedResult?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var isForeground by remember { mutableStateOf(true) }
     val provider = remember { EspnScoreboardProvider() }
     val context = LocalContext.current
     val database = remember { SportsDatabase(context.applicationContext) }
+    val refreshMutex = remember { Mutex() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
     val sports = listOf("Футбол", "Теннис", "Хоккей")
 
-    LaunchedEffect(selectedSport, refreshKey) {
-        loading = true
-        feed = null
-        val latest = provider.load(selectedSport)
-        val storedEvents = withContext(Dispatchers.IO) {
-            runCatching {
-                if (latest.events.isNotEmpty()) database.saveEvents(latest.events)
-                database.getEvents(selectedSport)
-            }.getOrDefault(emptyList())
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isForeground = true
+                Lifecycle.Event.ON_PAUSE -> isForeground = false
+                else -> Unit
+            }
         }
-        feed = when {
-            latest.events.isNotEmpty() && storedEvents.isNotEmpty() ->
-                latest.copy(events = storedEvents)
-            latest.events.isNotEmpty() -> latest
-            storedEvents.isNotEmpty() ->
-                latest.copy(
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    suspend fun refreshFeed(force: Boolean) {
+        if (!refreshMutex.tryLock()) return
+        try {
+            if (force) provider.invalidateCache(selectedSport)
+            loading = feed == null
+            refreshing = true
+            val latest = provider.load(selectedSport)
+            val storedEvents = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (latest.events.isNotEmpty()) database.saveEvents(latest.events)
+                    database.getEvents(selectedSport)
+                }.getOrDefault(emptyList())
+            }
+            feed = when {
+                latest.events.isNotEmpty() && storedEvents.isNotEmpty() -> latest.copy(events = storedEvents)
+                latest.events.isNotEmpty() -> latest
+                storedEvents.isNotEmpty() -> latest.copy(
                     events = storedEvents,
                     message = "${latest.message ?: "Нет новых событий."} Показаны ранее сохранённые события."
                 )
-            else -> latest
+                else -> latest
+            }
+        } catch (_: Exception) {
+            if (feed == null) feed = FeedResult(emptyList(), "ESPN Scoreboard", "—", "Не удалось загрузить события. Проверьте интернет.")
+        } finally {
+            loading = false
+            refreshing = false
+            refreshMutex.unlock()
         }
-        loading = false
     }
+
+    LaunchedEffect(selectedSport, selectedSection, isForeground) {
+        if (selectedSection == "События" && isForeground) {
+            refreshFeed(force = false)
+            while (true) {
+                delay(60_000L)
+                refreshFeed(force = false)
+            }
+        }
+    }
+
+    val pullRefreshState = rememberPullRefreshState(
+        refreshing = refreshing,
+        onRefresh = { coroutineScope.launch { refreshFeed(force = true) } }
+    )
 
     Scaffold(
         containerColor = Background,
@@ -94,8 +143,12 @@ fun SportMasterApp() {
             }
         }
     ) { padding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding)
+                .then(if (selectedSection == "События") Modifier.pullRefresh(pullRefreshState) else Modifier)
+        ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -125,7 +178,7 @@ fun SportMasterApp() {
                         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (loading) "Загрузка событий..." else "Спортивные события", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                TextButton(onClick = { provider.invalidateCache(selectedSport); refreshKey++ }, enabled = !loading) { Text("Обновить", color = Accent) }
+                                Text(if (refreshing) "Обновление…" else "Автообновление: 60 сек.", color = Accent, fontSize = 10.sp)
                             }
                             Text("Источник: ${feed?.source ?: "ESPN Scoreboard"}", color = Muted, fontSize = 12.sp)
                             Text("Обновлено: ${feed?.updatedAt ?: "—"}", color = Muted, fontSize = 11.sp)
@@ -152,6 +205,15 @@ fun SportMasterApp() {
             item {
                 Text("Данные предоставляются внешним источником и могут быть неполными. Прогнозы не гарантируют результат.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
             }
+        }
+        if (selectedSection == "События") {
+            PullRefreshIndicator(
+                refreshing = refreshing,
+                state = pullRefreshState,
+                modifier = Modifier.align(Alignment.TopCenter),
+                contentColor = Accent
+            )
+        }
         }
     }
 }
