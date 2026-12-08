@@ -79,17 +79,31 @@ fun LazyListScope.AnalyticsSection(
                     if (summary.matches == 0) {
                         Text("Нет завершённых матчей с полным счётом", color = Color(0xFF9AA6B2), fontSize = 12.sp)
                     } else {
-                        Text(
-                            "Матчей: ${summary.matches}  •  Победы: ${summary.wins}  •  Ничьи: ${summary.draws}  •  Поражения: ${summary.losses}",
-                            color = Color(0xFF9AA6B2),
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            "Победы ${summary.winRate.toInt()}%  •  Ничьи ${summary.drawRate.toInt()}%  •  Поражения ${summary.lossRate.toInt()}%",
-                            color = Color(0xFF35D07F),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (selectedSport == "Теннис") {
+                            Text(
+                                "Матчей: ${summary.matches}  •  Победы: ${summary.wins}  •  Поражения: ${summary.losses}",
+                                color = Color(0xFF9AA6B2),
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                "Победы ${summary.winRate.toInt()}%  •  Поражения ${summary.lossRate.toInt()}%",
+                                color = Color(0xFF35D07F),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                "Матчей: ${summary.matches}  •  Победы: ${summary.wins}  •  Ничьи: ${summary.draws}  •  Поражения: ${summary.losses}",
+                                color = Color(0xFF9AA6B2),
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                "Победы ${summary.winRate.toInt()}%  •  Ничьи ${summary.drawRate.toInt()}%  •  Поражения ${summary.lossRate.toInt()}%",
+                                color = Color(0xFF35D07F),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
