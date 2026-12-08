@@ -157,6 +157,6 @@ test("football/hockey feed archiver excludes tennis and uses normalized feed IDs
   ], NOW);
   assert.deepEqual(result, { accepted: 2, rejected: 0 });
   assert.equal(calls.at(-1).batchSize, 2);
-  assert.match(calls[0].sql, /ON CONFLICT\\(match_id\\) DO UPDATE/);
+  assert.match(calls[0].sql, /ON CONFLICT\(match_id\) DO UPDATE/);
   assert.equal(calls[0].values[0], "SportAPI.ai:sportapi-football-101");
 });
