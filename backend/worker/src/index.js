@@ -62,7 +62,7 @@ export function isFinalTennisStatus(status) {
 
 // Validate the documented Live Tennis archive score shape without flattening sets/games.
 export function normalizeTennisArchiveScore(score) {
-  const validCount = (value) => Number.isInteger(Number(value)) && Number(value) >= 0 && String(value).trim() !== "";
+  const validCount = (value) => value !== null && value !== undefined && String(value).trim() !== "" && Number.isInteger(Number(value)) && Number(value) >= 0;
   const sets = score?.sets;
   const games = score?.games;
   if (!Array.isArray(sets) || sets.length !== 2 || !sets.every(validCount)) return null;
