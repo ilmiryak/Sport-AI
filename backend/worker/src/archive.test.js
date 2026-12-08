@@ -38,6 +38,9 @@ test("archive accepts the current Russian feed labels and identifies NHL/KHL by 
     ...football, sport: "Хоккей", source: "SportStatsAPI", status: "Finished",
   }, NOW);
   assert.equal(khlRow.sport, "hockey");
+  assert.equal(buildArchiveRecord({
+    ...football, sport: "Хоккей", source: "Unknown provider", status: "FT",
+  }, NOW), null);
 });
 
 test("archive rejects live, unknown, incomplete and malformed football results", () => {
