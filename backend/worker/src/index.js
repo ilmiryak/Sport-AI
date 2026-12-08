@@ -67,18 +67,26 @@ export function normalizeHockey(payload) {
 }
 
 export function normalizeKhl(payload) {
-  return list(payload).map((m) => eventBase({
-    id: `sportstats-khl-${m.id}`,
-    sport: SPORTS.hockey,
-    league: m.league_name || "КХЛ",
-    startTime: m.start_at || m.start_time || m.start_date,
-    status: m.status || m.status_code,
-    homeName: m.home_team?.display_name || m.home_team?.name,
-    awayName: m.away_team?.display_name || m.away_team?.name,
-    homeScore: m.home_team?.score,
-    awayScore: m.away_team?.score,
-    source: "SportStatsAPI",
-  })).filter(Boolean);
+  return list(payload).map((m) => {
+    const startTime = m.start_at || m.start_time || m.start_date;
+    const homeName = m.home_team?.display_name || m.home_team?.name;
+    const awayName = m.away_team?.display_name || m.away_team?.name;
+    const providerId = m.id ?? m.match_id ?? m.fixture_id ?? m.event_id;
+    // Some SportStatsAPI responses omit a top-level ID; build a stable fallback.
+    const fallbackId = [startTime, homeName, awayName].map((value) => text(value).trim()).join("|");
+    return eventBase({
+      id: `sportstats-khl-${providerId ?? fallbackId}`,
+      sport: SPORTS.hockey,
+      league: m.league_name || "КХЛ",
+      startTime,
+      status: m.status || m.status_code,
+      homeName,
+      awayName,
+      homeScore: m.home_team?.score,
+      awayScore: m.away_team?.score,
+      source: "SportStatsAPI",
+    });
+  }).filter(Boolean);
 }
 
 export function normalizeTennis(payload) {
