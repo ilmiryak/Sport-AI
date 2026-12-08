@@ -51,7 +51,7 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - The main feature-branch `wrangler.toml` contains the D1 binding `DB`. This configuration is not deployed to production.
 - A separate smoke Worker and Wrangler config were added. Its GET endpoint checks the table; its token-protected POST endpoint performs a temporary INSERT/SELECT/DELETE cycle. It has no KV binding, cron or provider API calls.
 - The dedicated PR workflow successfully deployed the isolated Worker and completed the authenticated INSERT/SELECT/DELETE test. The temporary row was deleted. D1 connectivity and write permissions are confirmed.
-- Archive ingestion remains disconnected from the production Worker entry point.
+- The production Worker branch now contains an opt-in archive hook for already-fetched football, NHL and KHL events only. It makes no additional provider calls. The hook is disabled unless `D1_ARCHIVE_ENABLED` is exactly `true`; it is not enabled in production. Tennis is deliberately excluded from this feed adapter.
 
 ### Phase 3 — controlled ingestion
 
@@ -78,4 +78,4 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 
 ## Current decision
 
-The D1 schema is provisioned and its table/indexes are verified. The binding exists only in the feature branch. The isolated authenticated D1 INSERT/SELECT/DELETE integration test has passed and leaves no test row. Do not merge the PR or enable archive writes until representative real final payloads are validated, provider retention/training rights are reviewed, and tennis history access is resolved. The current FREE tennis feed does not include completed-match history, and the Worker does not poll a completed-results endpoint.
+The D1 schema is provisioned and its table/indexes are verified. The binding exists only in the feature branch. The isolated authenticated D1 INSERT/SELECT/DELETE integration test has passed and leaves no test row. An opt-in football/NHL/KHL archive hook is implemented in the feature branch, but the flag defaults to off and production has not been changed. Before enabling the flag, validate representative real final payloads and review provider retention/storage rights. Tennis remains excluded: the current FREE feed does not include completed-match history, and the Worker does not poll a completed-results endpoint.
