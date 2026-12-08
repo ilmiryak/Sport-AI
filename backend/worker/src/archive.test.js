@@ -39,7 +39,8 @@ test("archive accepts the current Russian feed labels and identifies NHL/KHL by 
   }, NOW);
   assert.equal(khlRow.sport, "hockey");
 });
-\ntest("archive rejects live, unknown, incomplete and malformed football results", () => {
+
+test("archive rejects live, unknown, incomplete and malformed football results", () => {
   assert.equal(buildArchiveRecord({ ...football, status: "LIVE" }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, status: "mystery" }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, homeScore: null }, NOW), null);
