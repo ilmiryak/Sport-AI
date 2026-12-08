@@ -53,10 +53,7 @@ class EspnScoreboardProvider {
                 "fra.1" to "Лига 1",
                 "uefa.champions" to "Лига чемпионов"
             )
-            "Теннис" -> listOf(
-                "atp" to "ATP",
-                "wta" to "WTA"
-            )
+            "Теннис" -> listOf("atp" to "ATP", "wta" to "WTA")
             "Хоккей" -> listOf("nhl" to "NHL")
             else -> return FeedResult(emptyList(), "ESPN Scoreboard", now(), "Выберите конкретный вид спорта.")
         }
@@ -75,12 +72,7 @@ class EspnScoreboardProvider {
             errors.isNotEmpty() -> errors.joinToString(" ")
             else -> "Источник доступен, но сейчас не вернул событий."
         }
-        val result = FeedResult(
-            events = events,
-            source = "ESPN Scoreboard",
-            updatedAt = now(),
-            message = message
-        )
+        val result = FeedResult(events, "ESPN Scoreboard", now(), message)
         synchronized(cache) { cache[sport] = System.currentTimeMillis() to result }
         return result
     }
@@ -92,7 +84,11 @@ class EspnScoreboardProvider {
     ): FeedResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            val category = if (sport == "Футбол") "soccer" else if (sport == "Теннис") "tennis" else "hockey"
+            val category = when (sport) {
+                "Футбол" -> "soccer"
+                "Теннис" -> "tennis"
+                else -> "hockey"
+            }
             val endpoint = "https://site.api.espn.com/apis/site/v2/sports/$category/$leagueCode/scoreboard"
             connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -124,15 +120,10 @@ class EspnScoreboardProvider {
                     if (competitors != null) {
                         for (j in 0 until competitors.length()) {
                             val competitor = competitors.optJSONObject(j) ?: continue
-                            val participant = competitor.optJSONObject("team")
-                                ?.optString("displayName")
-                                ?.takeIf { it.isNotBlank() }
-                                ?: competitor.optJSONObject("athlete")?.optString("displayName").orEmpty()
+                            val participant = participantName(competitor)
                             val score = competitor.optString("score")
                                 .takeIf { it.isNotBlank() && it != "null" }
 
-                            // Respect ESPN's explicit side marker. Only fall back to
-                            // competitor order when the marker is absent or unknown.
                             when (competitor.optString("homeAway").lowercase()) {
                                 "home" -> {
                                     homeName = participant
@@ -184,6 +175,19 @@ class EspnScoreboardProvider {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private fun participantName(competitor: JSONObject): String {
+        val athlete = competitor.optJSONObject("athlete")
+        val team = competitor.optJSONObject("team")
+        return sequenceOf(
+            competitor.optString("displayName"),
+            competitor.optString("name"),
+            athlete?.optString("displayName").orEmpty(),
+            athlete?.optString("fullName").orEmpty(),
+            team?.optString("displayName").orEmpty(),
+            team?.optString("name").orEmpty()
+        ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
     }
 
     private fun now(): String =
