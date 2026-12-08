@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        val backendUrl = providers.gradleProperty("SPORTS_BACKEND_URL").orElse("").get()
+        val backendUrl = providers.gradleProperty("SPORTS_BACKEND_URL").orElse("https://sport-ai.ilmiryak.workers.dev").get()
         applicationId = "com.example.sportai"
         minSdk = 24
         targetSdk = 34
