@@ -204,7 +204,7 @@ async function refreshHockey(env) {
 async function refreshKhl(env) {
   if (!env.SPORTSTATS_API_KEY) return;
   const from = utcDate(0);
-  const to = utcDate(1);
+  const to = utcDate(7);
   const url = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${from}&date_to=${to}&limit=100`;
   const checkedAt = new Date().toISOString();
   try {
