@@ -150,4 +150,83 @@ export async function archiveCompletedMatches(db, matches, now = new Date().toIS
   ));
   await db.batch(statements);
   return { accepted: records.length, rejected: matches.length - records.length };
+}function archiveSport(match) {
+  const sport = clean(match?.sport).toLowerCase();
+  const source = clean(match?.source).toLowerCase();
+  if (sport === "football" || sport === "футбол") return "football";
+  if (sport === "tennis" || sport === "теннис") return "tennis";
+  if (sport === "nhl" || sport === "khl") return sport;
+  if (sport === "hockey" || sport === "хоккей") {
+    return source.includes("sportstatsapi") ? "khl" : "nhl";
+  }
+  return null;
 }
+
+/**
+ * Converts one provider result to the archive's normalized row.
+ * Tennis callers must pass the complete provider score as scoreDetail and
+ * the lifecycle outcome separately; simplified feed scores are not sufficient.
+ */
+export function buildArchiveRecord(match, now = new Date().toISOString()) {
+  const providerSport = archiveSport(match);
+  if (!match || !providerSport) return null;
+  const status = clean(match.status);
+  const source = clean(match.source);
+  const startTime = clean(match.startTime);
+  const homeName = clean(match.homeName);
+  const awayName = clean(match.awayName);
+  if (!source || !status || !finalStatus(providerSport, status)) return null;
+  if (!validUtc(startTime) || !homeName || !awayName || !validUtc(now)) return null;
+
+  let homeScore = match.homeScore;
+  let awayScore = match.awayScore;
+  let scoreDetailJson = null;
+  let outcome = clean(match.outcome) || null;
+
+  if (providerSport === "tennis") {
+    const scoreDetail = match.scoreDetail;
+    if (!validTennisScore(scoreDetail)) return null;
+    outcome = outcome || "completed";
+    if (!TENNIS_OUTCOMES.has(outcome)) return null;
+    homeScore = Number(scoreDetail.sets[0]);
+    awayScore = Number(scoreDetail.sets[1]);
+    scoreDetailJson = JSON.stringify({
+      sets: scoreDetail.sets.map(Number),
+      games: scoreDetail.games.map((side) => side.map(Number)),
+    });
+  } else if (!validScore(homeScore) || !validScore(awayScore)) {
+    return null;
+  }
+
+  const identity = {
+    sport: providerSport,
+    source,
+    providerEventId: match.providerEventId,
+    league: clean(match.league) || null,
+    startTime,
+    homeName,
+    awayName,
+  };
+  const qualityFlags = clean(match.providerEventId) ? [] : ["deterministic_fallback_id"];
+
+  return {
+    matchId: stableMatchId(identity),
+    sport: providerSport === "nhl" || providerSport === "khl" ? "hockey" : providerSport,
+    league: identity.league,
+    startTimeUtc: startTime,
+    homeName,
+    awayName,
+    homeScore: String(homeScore),
+    awayScore: String(awayScore),
+    scoreDetailJson,
+    status,
+    outcome,
+    source,
+    providerEventId: clean(match.providerEventId) || null,
+    firstSeenAt: now,
+    lastSeenAt: now,
+    completedAt: now,
+    dataQualityFlags: JSON.stringify(qualityFlags),
+  };
+}
+
