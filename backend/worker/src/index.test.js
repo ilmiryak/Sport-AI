@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -116,4 +116,26 @@ test("final score validator rejects missing, malformed and negative scores", () 
   assert.equal(hasValidFinalScore("", 1), false);
   assert.equal(hasValidFinalScore("not-a-score", 1), false);
   assert.equal(hasValidFinalScore(-1, 1), false);
+});
+
+test("KHL normalizer preserves normalized final status_code when raw status is absent", () => {
+  const [event] = normalizeKhl({ data: [{
+    match_id: 902, league_name: "Russia: KHL",
+    start_at: "2026-12-15T16:30:00Z", status_code: "final_overtime",
+    home_team: { name: "Home", score: 3 },
+    away_team: { name: "Away", score: 2 },
+  }] });
+  assert.equal(event.status, "final_overtime");
+  assert.equal(isFinalKhlStatus(event.status), true);
+});
+
+test("tennis archive score validator retains sets and per-set games", () => {
+  assert.deepEqual(normalizeTennisArchiveScore({
+    sets: [2, 1],
+    games: [[6, 3, 2], [4, 6, 1]],
+  }), { sets: [2, 1], games: [[6, 3, 2], [4, 6, 1]] });
+  assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, 3], [4]] }), null);
+  assert.equal(normalizeTennisArchiveScore({ sets: [2], games: [[6], [4]] }), null);
+  assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, "x"], [4, 6]] }), null);
+  assert.equal(normalizeTennisArchiveScore(null), null);
 });
