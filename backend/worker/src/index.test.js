@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -88,4 +88,32 @@ test("provider error parser extracts a useful message from API error objects", (
   assert.equal(providerErrorMessage({ code: "UNAUTHORIZED" }), "UNAUTHORIZED");
   assert.equal(providerErrorMessage("Access denied"), "Access denied");
   assert.equal(providerErrorMessage(null), "Provider rejected request");
+});
+
+
+test("provider-specific final status allowlists reject live and unknown states", () => {
+  for (const status of ["FT", "AET", "PENS"]) assert.equal(isFinalFootballStatus(status), true);
+  for (const status of ["NS", "LIVE", "POST", "CANC", "SUSP", "unknown", ""]) assert.equal(isFinalFootballStatus(status), false);
+
+  for (const status of ["FT", "AOT", "AP"]) assert.equal(isFinalNhlStatus(status), true);
+  for (const status of ["NS", "P1", "P2", "P3", "OT", "POST", "CANC", "SUSP", "ABD", "unknown"]) assert.equal(isFinalNhlStatus(status), false);
+
+  assert.equal(isFinalKhlStatus("Finished"), true);
+  for (const status of ["Not Started", "1st Period", "2nd Period", "3rd Period", "Over Time", "awaiting_result", "FT", "unknown", ""]) {
+    assert.equal(isFinalKhlStatus(status), false);
+  }
+
+  assert.equal(isFinalTennisStatus("completed"), true);
+  for (const status of ["upcoming", "live", "retired", "walkover", "default", "abandoned", "unresolved", "unknown", ""]) {
+    assert.equal(isFinalTennisStatus(status), false);
+  }
+});
+
+test("final score validator rejects missing, malformed and negative scores", () => {
+  assert.equal(hasValidFinalScore(2, 1), true);
+  assert.equal(hasValidFinalScore("0", "3"), true);
+  assert.equal(hasValidFinalScore(null, 1), false);
+  assert.equal(hasValidFinalScore("", 1), false);
+  assert.equal(hasValidFinalScore("not-a-score", 1), false);
+  assert.equal(hasValidFinalScore(-1, 1), false);
 });
