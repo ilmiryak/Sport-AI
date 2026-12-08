@@ -13,7 +13,7 @@ The app shows event names, participants, available scores/status, source and upd
 
 A local SQLite database stores received events on the device and can display previously stored events when a network request fails. A first descriptive-statistics module calculates a team's wins, draws and losses from completed events with numeric scores. Unit tests cover completed-match filtering, home/away result interpretation and empty samples. GitHub Actions runs unit tests before building the debug APK.
 
-**Important limitations:** ESPN's site endpoints are public but undocumented and are not a guaranteed or officially supported developer API. Availability, coverage and response formats can change. Coverage is not complete for every tournament. The current ESPN scoreboard feed is not a reliable historical archive: the local database only accumulates events that the app has actually received. Statistics therefore remain descriptive and may have a small or incomplete sample. There is no odds feed, validated prediction engine, backend, authentication or automated server-side scheduler. The current build is an early prototype, not a finished betting-analysis product.
+**Important limitations:** ESPN's site endpoints are public but undocumented and are not a guaranteed or officially supported developer API. Availability, coverage and response formats can change. Coverage is not complete for every tournament. The current ESPN scoreboard feed is not a reliable historical archive: the local database only accumulates events that the app has actually received. Statistics therefore remain descriptive and may have a small or incomplete sample. The Cloudflare Worker backend scaffold and Android backend client are implemented, but the backend is not deployed or configured yet. There is no odds feed or validated prediction engine. The current build is an early prototype, not a finished betting-analysis product.
 
 ## Android project
 
@@ -23,6 +23,16 @@ A local SQLite database stores received events on the device and can display pre
 - Minimum Android version: API 24 (Android 7.0)
 - Compile/target SDK: 34
 - Java target: 17
+
+## Optional backend connection
+
+The Android app keeps ESPN as a fallback. To enable the Cloudflare backend in a build, pass its deployed base URL as a Gradle project property (no trailing slash):
+
+```bash
+gradle assembleDebug -PSPORTS_BACKEND_URL=https://YOUR-WORKER.workers.dev
+```
+
+The URL is not a secret. Provider API keys remain server-side as Cloudflare Worker secrets and must never be added to Android configuration.
 
 ## Build a debug APK
 

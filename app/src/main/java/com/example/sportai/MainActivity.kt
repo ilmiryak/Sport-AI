@@ -62,7 +62,15 @@ fun SportMasterApp() {
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var isForeground by remember { mutableStateOf(true) }
-    val dataRepository = remember { SportsDataRepository(listOf(EspnScoreboardProvider())) }
+    val dataRepository = remember {
+        val sources = buildList<SportsDataSource> {
+            add(EspnScoreboardProvider())
+            if (BuildConfig.SPORTS_BACKEND_URL.isNotBlank()) {
+                add(BackendSportsDataSource(BuildConfig.SPORTS_BACKEND_URL))
+            }
+        }
+        SportsDataRepository(sources)
+    }
     val context = LocalContext.current
     val database = remember { SportsDatabase(context.applicationContext) }
     val refreshMutex = remember { Mutex() }

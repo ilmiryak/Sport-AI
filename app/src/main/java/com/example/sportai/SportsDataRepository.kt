@@ -21,7 +21,15 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                 }
             } }.awaitAll()
         }
-        val events = results.flatMap { it.events }.distinctBy { it.id }.sortedBy { it.startTime }
+        val events = results.flatMap { it.events }.distinctBy { event ->
+            val home = event.homeName.trim().lowercase()
+            val away = event.awayName.trim().lowercase()
+            if (home.isNotBlank() && away.isNotBlank() && event.startTime.isNotBlank()) {
+                "${event.sport}|${event.startTime}|$home|$away"
+            } else {
+                "${event.sport}|id|${event.id}"
+            }
+        }.sortedBy { it.startTime }
         val messages = results.mapNotNull { it.message }.distinct()
         val names = results.map { it.source }.distinct()
         val message = when {

@@ -38,4 +38,11 @@ class SportsDataRepositoryTest {
         assertEquals("Хоккей", a.invalidatedSport)
         assertEquals("Хоккей", b.invalidatedSport)
     }
+    @Test fun removesCrossProviderDuplicatesEvenWhenProviderIdsDiffer() = runBlocking {
+        val first = FakeSource("ESPN", FeedResult(listOf(event("espn-1", "2026-12-10T18:00:00Z")), "ESPN", "10:00"))
+        val second = FakeSource("Backend", FeedResult(listOf(event("sportapi-99", "2026-12-10T18:00:00Z")), "Backend", "10:01"))
+        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+        assertEquals(1, result.events.size)
+        assertEquals("espn-1", result.events.single().id)
+    }
 }

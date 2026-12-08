@@ -8,11 +8,13 @@ android {
     compileSdk = 34
 
     defaultConfig {
+        val backendUrl = providers.gradleProperty("SPORTS_BACKEND_URL").orElse("").get()
         applicationId = "com.example.sportai"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "SPORTS_BACKEND_URL", "\"$backendUrl\"")
     }
 
     buildTypes {
@@ -29,6 +31,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.8"
