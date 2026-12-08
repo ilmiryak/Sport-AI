@@ -1,4 +1,9 @@
-const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
 const SPORTS = {
   football: "Футбол",
   tennis: "Теннис",
@@ -117,14 +122,10 @@ async function persistDailySnapshot(env, sport, freshEvents, successfulDates, er
   const key = `events:${sport}`;
   const previous = await env.SPORT_DATA.get(key, "json");
 
-  // If every request failed, keep the last known data and its original freshness timestamp.
+  // If every request failed, do not rewrite the snapshot: preserve its original timestamp
+  // and let its existing TTL expire naturally instead of making stale data look fresh.
   if (successfulDates.length === 0) {
-    if (previous) {
-      previous.message = `Последнее обновление не удалось: ${errors.join("; ")}`;
-      await env.SPORT_DATA.put(key, JSON.stringify(previous), { expirationTtl: 21600 });
-    } else {
-      await saveSnapshot(env, sport, [], ["SportAPI.ai"], errors);
-    }
+    if (!previous) await saveSnapshot(env, sport, [], ["SportAPI.ai"], errors);
     return;
   }
 
@@ -191,10 +192,8 @@ async function refreshTennis(env, scheduledTime) {
   } catch (error) {
     const message = error?.message || "ошибка Live Tennis API";
     const previous = env.SPORT_DATA ? await env.SPORT_DATA.get(`events:tennis:${status}`, "json") : null;
-    if (previous && env.SPORT_DATA) {
-      previous.message = `Последнее обновление не удалось: ${message}`;
-      await env.SPORT_DATA.put(`events:tennis:${status}`, JSON.stringify(previous), { expirationTtl: 21600 });
-    }
+    // Keep the previous snapshot untouched. Rewriting it here would extend its TTL
+    // and make old tennis data appear current during a prolonged provider outage.
   }
 }
 
