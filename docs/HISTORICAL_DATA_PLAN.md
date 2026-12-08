@@ -6,7 +6,7 @@ The Worker stores short-lived current-event snapshots in Cloudflare KV with a si
 
 Provider-specific completion rules are documented in `docs/PROVIDER_COMPLETION_RULES.md`. Provider storage rights, attribution and quota review are documented in `docs/PROVIDER_DATA_RIGHTS_REVIEW.md`:
 - SportAPI.ai supplies football and NHL events.
-- SportStatsAPI supplies the KHL rolling seven-day window.
+- SportStatsAPI supplies the KHL current/upcoming window; the feature branch limits the Free-plan query to today through three days ahead and refreshes it hourly.
 - Live Tennis API FREE access is limited to live/upcoming lists; completed-match history requires BASIC/History access. The current Worker polls only live/upcoming, so tennis finals are not reliably available to archive on the current plan.
 
 ## Goal
@@ -40,7 +40,7 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - SportStatsAPI OpenAPI confirms KHL `status_code` final values `final`, `final_overtime`, and `final_penalties`; raw `Finished` remains a documented final candidate. Live Tennis API documents the full score shape and separate `outcome` field.
 - Tests use representative fixtures, not captured final-result payloads from every provider. Real-payload validation remains open.
 - The archive helper now requires an explicit tennis `outcome`; retired/walkover/default rows are labelled with quality flags and must be excluded from ordinary win/loss training labels.
-- No provider polling, cron or KV behavior was changed.
+- The feature branch now keeps the global 30-minute cron unchanged but gates KHL refreshes to once per UTC hour and limits the KHL query to today through +3 days. Manual `/admin/refresh` remains unchanged. This is not deployed to production.
 
 ### Phase 2 — D1 archive foundation
 
