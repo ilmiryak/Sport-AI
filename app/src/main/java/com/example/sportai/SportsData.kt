@@ -36,6 +36,10 @@ data class FeedResult(
 class EspnScoreboardProvider {
     private val cache = mutableMapOf<String, Pair<Long, FeedResult>>()
 
+    fun invalidateCache(sport: String) {
+        synchronized(cache) { cache.remove(sport) }
+    }
+
     suspend fun load(sport: String): FeedResult {
         synchronized(cache) {
             val cached = cache[sport]
