@@ -5,9 +5,14 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+concurrency:
+  group: android-build-main
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
