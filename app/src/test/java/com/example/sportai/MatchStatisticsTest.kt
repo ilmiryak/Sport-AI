@@ -32,16 +32,31 @@ class MatchStatisticsTest {
             event("1", "2026-01-01", "Final", "Alpha", "Beta", "2", "0"),
             event("2", "2026-01-02", "FT", "Gamma", "Alpha", "1", "1"),
             event("3", "2026-01-03", "Final/OT", "Alpha", "Delta", "0", "3"),
-            event("4", "2026-01-04", "Scheduled", "Alpha", "Epsilon", null, null)
+            event("4", "2026-01-04", "Scheduled", "Alpha", "Epsilon", null, null),
+            event("5", "2026-01-05", "In Progress", "Alpha", "Zeta", "1", "0"),
+            event("6", "2026-01-06", "Not Final", "Alpha", "Eta", "3", "0"),
+            event("7", "2026-01-07", "Halftime", "Alpha", "Theta", "1", "1"),
+            event("8", "2026-01-08", "AET", "Alpha", "Iota", "2", "1")
         )
 
         val result = MatchStatistics.summarize("Alpha", events)
 
-        assertEquals(3, result.matches)
-        assertEquals(1, result.wins)
+        assertEquals(4, result.matches)
+        assertEquals(2, result.wins)
         assertEquals(1, result.draws)
         assertEquals(1, result.losses)
         assertEquals(100.0 / 3.0, result.winRate, 0.001)
+    }
+
+    @Test
+    fun doesNotCountLiveOrMisleadingStatusesAsCompleted() {
+        val events = listOf(
+            event("1", "2026-01-01", "In Progress", "Alpha", "Beta", "1", "0"),
+            event("2", "2026-01-02", "Not Final", "Alpha", "Gamma", "2", "0"),
+            event("3", "2026-01-03", "Halftime", "Alpha", "Delta", "1", "1"),
+            event("4", "2026-01-04", "Scheduled", "Alpha", "Epsilon", "0", "0")
+        )
+        assertEquals(0, MatchStatistics.summarize("Alpha", events).matches)
     }
 
     @Test
