@@ -22,10 +22,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,7 +83,7 @@ fun SportMasterApp() {
     }
 
     suspend fun refreshFeed(force: Boolean) {
-        if (!refreshMutex.tryLock()) return
+        refreshMutex.withLock {
         try {
             if (force) provider.invalidateCache(selectedSport)
             loading = feed == null
@@ -102,13 +104,19 @@ fun SportMasterApp() {
                 )
                 else -> latest
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             if (feed == null) feed = FeedResult(emptyList(), "ESPN Scoreboard", "—", "Не удалось загрузить события. Проверьте интернет.")
         } finally {
             loading = false
             refreshing = false
-            refreshMutex.unlock()
         }
+        }
+    }
+
+    LaunchedEffect(selectedSport) {
+        feed = null
     }
 
     LaunchedEffect(selectedSport, selectedSection, isForeground) {
