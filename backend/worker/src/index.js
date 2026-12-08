@@ -66,6 +66,21 @@ export function normalizeHockey(payload) {
   })).filter(Boolean);
 }
 
+export function normalizeKhl(payload) {
+  return list(payload).map((m) => eventBase({
+    id: `sportstats-khl-${m.id}`,
+    sport: SPORTS.hockey,
+    league: m.league_name || "КХЛ",
+    startTime: m.start_at || m.start_time || m.start_date,
+    status: m.status || m.status_code,
+    homeName: m.home_team?.display_name || m.home_team?.name,
+    awayName: m.away_team?.display_name || m.away_team?.name,
+    homeScore: m.home_team?.score,
+    awayScore: m.away_team?.score,
+    source: "SportStatsAPI",
+  })).filter(Boolean);
+}
+
 export function normalizeTennis(payload) {
   return list(payload).map((m) => {
     const sets = m.score?.sets;
@@ -178,6 +193,26 @@ async function refreshHockey(env) {
   await persistDailySnapshot(env, "hockey", events, successfulDates, errors);
 }
 
+async function refreshKhl(env) {
+  if (!env.SPORTSTATS_API_KEY) return;
+  const from = utcDate(0);
+  const to = utcDate(1);
+  const url = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${from}&date_to=${to}&limit=100`;
+  try {
+    const payload = await providerJson(url, `Bearer ${env.SPORTSTATS_API_KEY}`, "Authorization");
+    if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
+    const snapshot = {
+      events: normalizeKhl(payload),
+      source: "SportStatsAPI (КХЛ)",
+      updatedAt: new Date().toISOString(),
+      message: null,
+    };
+    await env.SPORT_DATA.put("events:hockey:khl", JSON.stringify(snapshot), { expirationTtl: 21600 });
+  } catch (error) {
+    // Keep the previous KHL snapshot untouched if the provider is unavailable.
+  }
+}
+
 async function refreshTennis(env, scheduledTime) {
   if (!env.LIVETENNISAPI_KEY) return;
   // Alternate live and upcoming lists to stay below the FREE 100-calls/day quota.
@@ -219,6 +254,7 @@ export default {
       const tasks = [
         refreshFootball(env),
         refreshHockey(env),
+        refreshKhl(env),
         refreshTennis(env, Date.now()),
       ];
       ctx.waitUntil(Promise.allSettled(tasks));
@@ -248,6 +284,21 @@ export default {
             message: parts.map((part) => part.message).filter(Boolean).join("; ") || null,
           };
         }
+      } else if (sport === "hockey") {
+        const [nhl, khl] = await Promise.all([
+          env.SPORT_DATA.get("events:hockey", "json"),
+          env.SPORT_DATA.get("events:hockey:khl", "json"),
+        ]);
+        const parts = [nhl, khl].filter(Boolean);
+        if (parts.length) {
+          snapshot = {
+            events: [...new Map(parts.flatMap((part) => part.events || []).map((event) => [event.id, event])).values()]
+              .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+            source: parts.map((part) => part.source).filter(Boolean).join(" + "),
+            updatedAt: parts.map((part) => part.updatedAt).filter(Boolean).sort().at(-1) || "—",
+            message: parts.map((part) => part.message).filter(Boolean).join("; ") || null,
+          };
+        }
       } else {
         snapshot = await env.SPORT_DATA.get(`events:${sport}`, "json");
       }
@@ -261,6 +312,7 @@ export default {
     const tasks = [
       refreshFootball(env),
       refreshHockey(env),
+      refreshKhl(env),
       refreshTennis(env, controller.scheduledTime),
     ];
     ctx.waitUntil(Promise.allSettled(tasks));
