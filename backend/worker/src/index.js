@@ -36,6 +36,36 @@ function eventBase({ id, sport, league, startTime, status, homeName, awayName, h
   };
 }
 
+// Provider-specific completion checks for the future archive. These helpers do not
+// affect the live feed; unknown statuses are deliberately treated as non-final.
+function normalizedStatus(value) {
+  return String(value ?? "").trim().toUpperCase();
+}
+
+export function isFinalFootballStatus(status) {
+  return ["FT", "AET", "PENS"].includes(normalizedStatus(status));
+}
+
+export function isFinalNhlStatus(status) {
+  return ["FT", "AOT", "AP"].includes(normalizedStatus(status));
+}
+
+// SportStatsAPI's documented raw KHL status is "Finished". Do not infer a
+// final result from status_code until its exact enum is verified.
+export function isFinalKhlStatus(status) {
+  return String(status ?? "").trim().toLowerCase() === "finished";
+}
+
+export function isFinalTennisStatus(status) {
+  return String(status ?? "").trim().toLowerCase() === "completed";
+}
+
+export function hasValidFinalScore(homeScore, awayScore) {
+  const valid = (value) => value !== null && value !== undefined &&
+    String(value).trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0;
+  return valid(homeScore) && valid(awayScore);
+}
+
 export function normalizeFootball(payload) {
   return list(payload).map((m) => eventBase({
     id: `sportapi-football-${m.id}`,
