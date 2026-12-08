@@ -35,11 +35,12 @@ Add indexes for (sport, start_time_utc), (sport, completed_at), and (source, pro
 
 ## Delivery phases
 
-### Phase 1 — provider contract and data-quality checks
-- Confirm final-status values and score fields for football, NHL, KHL and tennis from provider documentation/sample responses.
-- Add tests for final, live, postponed, cancelled and incomplete events.
-- Define duplicate, missing-score, invalid-time and participant-name checks.
-- Do not change production polling or writes yet.
+### Phase 1 — provider contract and data-quality checks (documentation completed)
+- Provider-specific status rules are documented in `docs/PROVIDER_COMPLETION_RULES.md`.
+- Football and NHL SportAPI.ai final statuses are documented; KHL raw `Finished` is documented, but its normalized `status_code` final enum still needs confirmation from a real response / OpenAPI schema.
+- Live Tennis API lifecycle and outcome values are documented. The current Worker normalizer does not retain a complete match score, so tennis requires a dedicated score validator before archive use.
+- The required automated test matrix is specified in the provider rules document; implementation belongs before any archive writes are enabled.
+- Production polling and writes were not changed.
 
 ### Phase 2 — D1 archive foundation
 - Create the D1 database and configure a Worker binding.
@@ -70,4 +71,4 @@ Add indexes for (sport, start_time_utc), (sport, completed_at), and (source, pro
 
 ## Current decision
 
-Start with Phase 1. Do not deploy D1-dependent code until the D1 database exists and the provider completion-status contracts are verified.
+Phase 1 documentation is complete, with two verification blockers: confirm SportStatsAPI KHL `status_code` final value and inspect the actual Live Tennis API full-score shape. Next, implement and run the provider-specific completion/quality tests. Do not deploy D1-dependent code or enable archive writes until those checks pass.
