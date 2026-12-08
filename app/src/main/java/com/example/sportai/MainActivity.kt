@@ -173,7 +173,7 @@ fun EventCard(event: SportEvent) {
             } else {
                 Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
             }
-            Text("Начало: ${event.startTime}", color = Muted, fontSize = 11.sp)
+            Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
             Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
         }
     }
