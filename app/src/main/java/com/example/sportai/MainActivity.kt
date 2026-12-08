@@ -64,9 +64,14 @@ fun SportMasterApp() {
             }.getOrDefault(emptyList())
         }
         feed = when {
+            latest.events.isNotEmpty() && storedEvents.isNotEmpty() ->
+                latest.copy(events = storedEvents)
             latest.events.isNotEmpty() -> latest
-            latest.message != null && latest.message != "Источник доступен, но сейчас не вернул событий." && storedEvents.isNotEmpty() ->
-                latest.copy(events = storedEvents, message = "${latest.message} Показаны ранее сохранённые события.")
+            storedEvents.isNotEmpty() ->
+                latest.copy(
+                    events = storedEvents,
+                    message = "${latest.message ?: "Нет новых событий."} Показаны ранее сохранённые события."
+                )
             else -> latest
         }
         loading = false
