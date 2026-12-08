@@ -207,6 +207,10 @@ export default {
         "access-control-allow-headers": "content-type",
       } });
     }
+    if (url.pathname === "/admin" && request.method === "GET") {
+      const page = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SPORT MASTER AI</title><body style="font:16px sans-serif;max-width:420px;margin:40px auto;padding:16px"><h2>Ручное обновление данных</h2><p>Введите секретный ключ REFRESH_TOKEN, сохранённый в Cloudflare.</p><input id="token" type="password" autocomplete="off" placeholder="Секретный ключ" style="box-sizing:border-box;width:100%;padding:12px"><button id="run" style="margin-top:12px;padding:12px;width:100%">Запустить обновление</button><pre id="result" style="white-space:pre-wrap"></pre><script>document.getElementById('run').onclick=async()=>{const r=document.getElementById('result');r.textContent='Запуск...';try{const x=await fetch('/admin/refresh',{method:'POST',headers:{Authorization:'Bearer '+document.getElementById('token').value}});r.textContent=await x.text()}catch(e){r.textContent='Ошибка запроса: '+e.message}}</script></body></html>`;
+      return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
     if (url.pathname === "/admin/refresh") {
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
       if (!env.REFRESH_TOKEN || request.headers.get("authorization") !== `Bearer ${env.REFRESH_TOKEN}`) {
