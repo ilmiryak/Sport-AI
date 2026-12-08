@@ -115,6 +115,10 @@ class EspnScoreboardProvider : SportsDataSource {
             }
 
             val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            if (sport == "Теннис") {
+                return@withContext FeedResult(parseEspnTennisScoreboard(root.toString(), leagueName), "ESPN", now())
+            }
+
             val eventsJson = root.optJSONArray("events")
             val events = mutableListOf<SportEvent>()
 
@@ -203,4 +207,92 @@ class EspnScoreboardProvider : SportsDataSource {
 
     private fun now(): String =
         SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date())
+}
+
+
+/** ESPN tennis boards nest matches inside tournament groupings, unlike team sports. */
+internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): List<SportEvent> = try {
+    val root = JSONObject(payload)
+    val tournaments = root.optJSONArray("events") ?: return emptyList()
+    val result = mutableListOf<SportEvent>()
+    fun JSONObject.value(key: String): String =
+        opt(key)?.toString()?.takeIf { it.isNotBlank() && it != "null" } ?: ""
+
+    fun addMatch(c: JSONObject, tournament: String, group: String, fallbackId: String) {
+        val players = c.optJSONArray("competitors") ?: return
+        var home = ""
+        var away = ""
+        var homeScore: String? = null
+        var awayScore: String? = null
+        for (i in 0 until players.length()) {
+            val player = players.optJSONObject(i) ?: continue
+            val athlete = player.optJSONObject("athlete")
+            val name = sequenceOf(
+                athlete?.value("displayName").orEmpty(),
+                athlete?.value("fullName").orEmpty(),
+                player.value("displayName"),
+                player.value("name")
+            ).firstOrNull { it.isNotBlank() }.orEmpty()
+            if (name.isBlank()) continue
+            val side = player.value("homeAway").lowercase()
+            val order = player.optInt("order", i + 1)
+            val score = player.value("score").ifBlank { null }
+            if (side == "home" || (side.isBlank() && order == 1)) {
+                home = name; homeScore = score
+            } else if (side == "away" || (side.isBlank() && order == 2)) {
+                away = name; awayScore = score
+            } else if (home.isBlank()) {
+                home = name; homeScore = score
+            } else if (away.isBlank()) {
+                away = name; awayScore = score
+            }
+        }
+        if (home.isBlank() || away.isBlank()) return
+        val statusType = c.optJSONObject("status")?.optJSONObject("type")
+        val status = sequenceOf(
+            statusType?.value("shortDetail").orEmpty(),
+            statusType?.value("detail").orEmpty(),
+            statusType?.value("description").orEmpty()
+        ).firstOrNull { it.isNotBlank() } ?: "В расписании"
+        val date = sequenceOf(c.value("date"), c.value("startDate"), c.value("startTime"))
+            .firstOrNull { it.isNotBlank() }.orEmpty()
+        val league = listOf(tournament, group).filter { it.isNotBlank() }
+            .joinToString(" · ").ifBlank { defaultLeague }
+        result += SportEvent(
+            id = c.value("id").ifBlank { fallbackId },
+            sport = "Теннис", league = league, name = "$home — $away",
+            startTime = date, status = status, homeName = home, awayName = away,
+            homeScore = homeScore, awayScore = awayScore, source = "ESPN"
+        )
+    }
+
+    for (eventIndex in 0 until tournaments.length()) {
+        val event = tournaments.optJSONObject(eventIndex) ?: continue
+        val tournament = event.value("name").ifBlank { defaultLeague }
+        val groups = event.optJSONArray("groupings")
+        if (groups != null && groups.length() > 0) {
+            for (g in 0 until groups.length()) {
+                val grouping = groups.optJSONObject(g) ?: continue
+                val group = grouping.optJSONObject("grouping")?.value("displayName").orEmpty()
+                val matches = grouping.optJSONArray("competitions") ?: continue
+                for (i in 0 until matches.length()) {
+                    val match = matches.optJSONObject(i) ?: continue
+                    addMatch(match, tournament, group, event.value("id") + "-" + g + "-" + i)
+                }
+            }
+        } else {
+            val matches = event.optJSONArray("competitions")
+            if (matches != null) {
+                for (i in 0 until matches.length()) {
+                    val match = matches.optJSONObject(i) ?: continue
+                    addMatch(match, tournament, "", event.value("id") + "-" + i)
+                }
+            } else if (event.has("competitors")) {
+                addMatch(event, tournament, "", event.value("id").ifBlank { "$eventIndex" })
+            }
+        }
+    }
+    result.distinctBy { it.id }
+} catch (_: Exception) {
+    emptyList()
 }
