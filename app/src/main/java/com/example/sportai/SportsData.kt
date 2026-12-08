@@ -33,14 +33,21 @@ data class FeedResult(
     val message: String? = null
 )
 
-class EspnScoreboardProvider {
+interface SportsDataSource {
+    val sourceName: String
+    suspend fun load(sport: String): FeedResult
+    fun invalidateCache(sport: String) = Unit
+}
+
+class EspnScoreboardProvider : SportsDataSource {
+    override val sourceName: String = "ESPN Scoreboard"
     private val cache = mutableMapOf<String, Pair<Long, FeedResult>>()
 
-    fun invalidateCache(sport: String) {
+    override fun invalidateCache(sport: String) {
         synchronized(cache) { cache.remove(sport) }
     }
 
-    suspend fun load(sport: String): FeedResult {
+    override suspend fun load(sport: String): FeedResult {
         synchronized(cache) {
             val cached = cache[sport]
             if (cached != null && System.currentTimeMillis() - cached.first < 60_000L) {

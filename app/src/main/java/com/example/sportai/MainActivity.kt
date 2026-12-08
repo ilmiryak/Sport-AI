@@ -62,7 +62,7 @@ fun SportMasterApp() {
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var isForeground by remember { mutableStateOf(true) }
-    val provider = remember { EspnScoreboardProvider() }
+    val dataRepository = remember { SportsDataRepository(listOf(EspnScoreboardProvider())) }
     val context = LocalContext.current
     val database = remember { SportsDatabase(context.applicationContext) }
     val refreshMutex = remember { Mutex() }
@@ -85,10 +85,10 @@ fun SportMasterApp() {
     suspend fun refreshFeed(force: Boolean) {
         refreshMutex.withLock {
         try {
-            if (force) provider.invalidateCache(selectedSport)
+            if (force) dataRepository.invalidateCache(selectedSport)
             loading = feed == null
             refreshing = true
-            val latest = provider.load(selectedSport)
+            val latest = dataRepository.load(selectedSport)
             val storedEvents = withContext(Dispatchers.IO) {
                 runCatching {
                     if (latest.events.isNotEmpty()) database.saveEvents(latest.events)
