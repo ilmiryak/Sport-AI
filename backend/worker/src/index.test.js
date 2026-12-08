@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore } from "./index.js";
+import worker, { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isValidIsoDate } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -139,4 +139,74 @@ test("tennis archive score validator retains sets and per-set games", () => {
   assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, "x"], [4, 6]] }), null);
   assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, null], [4, 6]] }), null);
   assert.equal(normalizeTennisArchiveScore(null), null);
+});
+
+
+test("ISO date validator rejects impossible and malformed dates", () => {
+  assert.equal(isValidIsoDate("2026-12-09"), true);
+  assert.equal(isValidIsoDate("2026-02-29"), false);
+  assert.equal(isValidIsoDate("2026-13-01"), false);
+  assert.equal(isValidIsoDate("09-12-2026"), false);
+  assert.equal(isValidIsoDate("2026-12-09T00:00:00Z"), false);
+});
+
+test("temporary KHL history endpoint makes one authenticated read-only provider request", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (input, init) => {
+    calls += 1;
+    const requested = new URL(input);
+    assert.equal(requested.hostname, "api.sportstatsapi.com");
+    assert.equal(requested.searchParams.get("league_id"), "l49c");
+    assert.equal(requested.searchParams.get("date_from"), "2026-12-01");
+    assert.equal(requested.searchParams.get("date_to"), "2026-12-01");
+    assert.equal(requested.searchParams.has("future"), false);
+    assert.equal(init.headers.Authorization, "Bearer provider-test-key");
+    return new Response(JSON.stringify({ data: [{
+      id: 501, league_name: "Russia: KHL", start_at: "2026-12-01T16:30:00Z",
+      status: "Finished",
+      home_team: { name: "Home", score: 3 },
+      away_team: { name: "Away", score: 2 },
+    }] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(new Request(
+      "https://worker.test/admin/khl-history?date=2026-12-01",
+      { headers: { authorization: "Bearer refresh-test-token" } },
+    ), {
+      REFRESH_TOKEN: "refresh-test-token",
+      SPORTSTATS_API_KEY: "provider-test-key",
+      SPORT_DATA: { put: async () => { throw new Error("KV write must not happen"); } },
+    }, { waitUntil: () => { throw new Error("background work must not start"); } });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(calls, 1);
+    assert.equal(body.count, 1);
+    assert.equal(body.events[0].id, "sportstats-khl-501");
+    assert.equal(body.events[0].status, "Finished");
+    assert.equal(body.events[0].homeScore, "3");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("temporary KHL history endpoint rejects unauthorized and invalid-date requests before provider access", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error("provider must not be called"); };
+  try {
+    const env = { REFRESH_TOKEN: "refresh-test-token", SPORTSTATS_API_KEY: "provider-test-key" };
+    const unauthorized = await worker.fetch(new Request(
+      "https://worker.test/admin/khl-history?date=2026-12-01",
+    ), env, {});
+    assert.equal(unauthorized.status, 401);
+    const invalid = await worker.fetch(new Request(
+      "https://worker.test/admin/khl-history?date=2026-02-30",
+      { headers: { authorization: "Bearer refresh-test-token" } },
+    ), env, {});
+    assert.equal(invalid.status, 400);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
