@@ -1,5 +1,7 @@
 package com.example.sportai
 
+import java.util.Locale
+
 /**
  * Descriptive statistics from completed events only.
  * These rates describe the selected historical sample; they are not forecasts.
@@ -52,11 +54,18 @@ object MatchStatistics {
     }
 
     private fun isCompleted(status: String): Boolean {
-        val value = status.trim()
-        return value.equals("FT", ignoreCase = true) ||
-            value.contains("final", ignoreCase = true) ||
-            value.contains("finished", ignoreCase = true) ||
-            value.contains("full time", ignoreCase = true) ||
-            value.contains("заверш", ignoreCase = true)
+        val value = status.trim().lowercase(Locale.ROOT)
+        return value == "ft" ||
+            value == "aet" ||
+            value == "final" ||
+            value == "finished" ||
+            value == "full time" ||
+            value == "after extra time" ||
+            value == "after penalties" ||
+            value.startsWith("final/") ||
+            value.startsWith("final ") ||
+            value == "завершён" ||
+            value == "завершен" ||
+            value == "завершено"
     }
 }
