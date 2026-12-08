@@ -1,4 +1,4 @@
-name: Run isolated D1 integration smoke test
+name: Run isolated D1 integration smoke test (authenticated)
 
 on:
   pull_request:
