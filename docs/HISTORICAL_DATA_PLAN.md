@@ -4,7 +4,7 @@
 
 The Worker stores short-lived current-event snapshots in Cloudflare KV. Snapshot writes use a six-hour TTL. The scheduled job refreshes fixtures/live lists every 30 minutes. This is a current-feed cache, not a durable results archive.
 
-The current provider integrations do not yet provide a verified, common completion-status contract:
+Provider-specific completion rules are documented in `docs/PROVIDER_COMPLETION_RULES.md`; they are intentionally kept separate because each provider uses different status and score semantics:
 - SportAPI.ai supplies football and NHL events.
 - SportStatsAPI supplies the KHL rolling seven-day window.
 - Live Tennis API free access is limited to live/upcoming lists; its general completed-match history is not included in the normal free tier.
@@ -35,12 +35,12 @@ Add indexes for (sport, start_time_utc), (sport, completed_at), and (source, pro
 
 ## Delivery phases
 
-### Phase 1 — provider contract and data-quality checks (documentation completed)
-- Provider-specific status rules are documented in `docs/PROVIDER_COMPLETION_RULES.md`.
-- Football and NHL SportAPI.ai final statuses are documented; KHL raw `Finished` is documented, but its normalized `status_code` final enum still needs confirmation from a real response / OpenAPI schema.
-- Live Tennis API lifecycle and outcome values are documented. The current Worker normalizer does not retain a complete match score, so tennis requires a dedicated score validator before archive use.
-- The required automated test matrix is specified in the provider rules document; implementation belongs before any archive writes are enabled.
-- Production polling and writes were not changed.
+### Phase 1 — provider contract and data-quality checks (documentation and basic status tests completed)
+- Provider-specific status rules and automated allowlist tests are in `docs/PROVIDER_COMPLETION_RULES.md` and `backend/worker/src/index.test.js`.
+- SportStatsAPI OpenAPI confirms KHL normalized final codes `final`, `final_overtime`, and `final_penalties`; raw `Finished` is also accepted.
+- Live Tennis API documents `sets` (sets won), `games` (per-set game counts), and a separate `outcome`. The current Worker normalizer still exposes only a simplified first-set/sets-won pair, so the complete score must be retained and validated before tennis archive ingestion.
+- Current tests use representative fixture objects, not a verified captured final-match payload from each provider. Do not claim real-payload validation is complete.
+- No provider polling, cron, KV behavior, or archive writes were changed.
 
 ### Phase 2 — D1 archive foundation
 - Create the D1 database and configure a Worker binding.
@@ -71,4 +71,4 @@ Add indexes for (sport, start_time_utc), (sport, completed_at), and (source, pro
 
 ## Current decision
 
-Phase 1 documentation is complete, with two verification blockers: confirm SportStatsAPI KHL `status_code` final value and inspect the actual Live Tennis API full-score shape. Next, implement and run the provider-specific completion/quality tests. Do not deploy D1-dependent code or enable archive writes until those checks pass.
+KHL final status codes and the Live Tennis score schema are confirmed from provider documentation. Remaining blockers before archive ingestion: inspect representative real final-result payloads (especially tennis outcomes and score arrays), add sport-specific score-quality validation, and verify provider retention/training rights. D1 writes remain disabled until these checks pass.
