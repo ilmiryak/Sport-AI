@@ -84,6 +84,11 @@ test("tennis archive requires and preserves the complete score and outcome", () 
     sport: "tennis", source: "Live Tennis API", startTime: "2026-12-08T10:00:00Z",
     status: "completed", homeName: "A", awayName: "B",
   }, NOW), null);
+  assert.equal(buildArchiveRecord({
+    sport: "tennis", source: "Live Tennis API", startTime: "2026-12-08T10:00:00Z",
+    status: "completed", outcome: null, homeName: "A", awayName: "B",
+    scoreDetail: { sets: [2, 0], games: [[6, 6], [3, 4]] },
+  }, NOW), null);
 });
 
 test("tennis retirement and walkover remain explicitly labelled", () => {
@@ -95,6 +100,7 @@ test("tennis retirement and walkover remain explicitly labelled", () => {
       scoreDetail: { sets: [1, 0], games: [[6], [2]] },
     }, NOW);
     assert.equal(row.outcome, outcome);
+    assert.deepEqual(JSON.parse(row.dataQualityFlags), [`non_standard_tennis_outcome:${outcome}`]);
   }
   for (const outcome of ["abandoned", "unresolved", "unknown"]) {
     assert.equal(buildArchiveRecord({
