@@ -4,7 +4,7 @@
 
 The Worker stores short-lived current-event snapshots in Cloudflare KV with a six-hour TTL. The scheduled job refreshes fixtures/live lists every 30 minutes. This is a current-feed cache, not a durable results archive.
 
-Provider-specific completion rules are documented in `docs/PROVIDER_COMPLETION_RULES.md`:
+Provider-specific completion rules are documented in `docs/PROVIDER_COMPLETION_RULES.md`. Provider storage rights, attribution and quota review are documented in `docs/PROVIDER_DATA_RIGHTS_REVIEW.md`:
 - SportAPI.ai supplies football and NHL events.
 - SportStatsAPI supplies the KHL rolling seven-day window.
 - Live Tennis API FREE access is limited to live/upcoming lists; completed-match history requires BASIC/History access. The current Worker polls only live/upcoming, so tennis finals are not reliably available to archive on the current plan.
@@ -51,7 +51,8 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - The main feature-branch `wrangler.toml` contains the D1 binding `DB`. This configuration is not deployed to production.
 - A separate smoke Worker and Wrangler config were added. Its GET endpoint checks the table; its token-protected POST endpoint performs a temporary INSERT/SELECT/DELETE cycle. It has no KV binding, cron or provider API calls.
 - The dedicated PR workflow successfully deployed the isolated Worker and completed the authenticated INSERT/SELECT/DELETE test. The temporary row was deleted. D1 connectivity and write permissions are confirmed.
-- The production Worker branch now contains an opt-in archive hook for already-fetched football, NHL and KHL events only. It makes no additional provider calls. The hook is disabled unless `D1_ARCHIVE_ENABLED` is exactly `true`; it is not enabled in production. Tennis is deliberately excluded from this feed adapter.
+- The feature branch contains an opt-in archive hook for already-fetched football, NHL and KHL events only. It makes no additional provider calls. The hook is disabled unless `D1_ARCHIVE_ENABLED` is exactly `true`; it is not enabled in production. Tennis is deliberately excluded from this feed adapter.
+- Normalized events now retain the provider event ID separately from the app display ID. If the provider ID is absent, the archive uses a deterministic fallback and marks the record accordingly; it no longer mislabels the normalized display ID as a provider ID.
 
 ### Phase 3 — controlled ingestion
 
