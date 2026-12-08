@@ -20,19 +20,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable
 fun LazyListScope.AnalyticsSection(
     events: List<SportEvent>,
     selectedSport: String,
     onSportSelected: (String) -> Unit
 ) {
     val sports = listOf("Футбол", "Теннис", "Хоккей")
-    val teams = remember(events) {
-        events.flatMap { listOf(it.homeName, it.awayName) }
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase() }
-            .take(8)
-    }
+    val teams = events.flatMap { listOf(it.homeName, it.awayName) }
+        .filter { it.isNotBlank() }
+        .distinctBy { it.lowercase() }
+        .take(8)
 
     item {
         Text("Вид спорта", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
