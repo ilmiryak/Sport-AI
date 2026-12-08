@@ -77,7 +77,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             arrayOf(sport),
             null,
             null,
-            "start_time ASC",
+            "start_time DESC",
             "500"
         ).use { cursor ->
             while (cursor.moveToNext()) {
