@@ -1,6 +1,9 @@
 package com.example.sportai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -40,29 +43,74 @@ class EspnScoreboardProvider {
                 return cached.second
             }
         }
-        val result = withContext(Dispatchers.IO) {
-        val path = when (sport) {
-            "Футбол" -> "soccer/eng.1"
-            "Теннис" -> "tennis/atp"
-            "Хоккей" -> "hockey/nhl"
-            else -> return@withContext FeedResult(emptyList(), "ESPN Scoreboard", now(), "Выберите конкретный вид спорта.")
+
+        val leagues = when (sport) {
+            "Футбол" -> listOf(
+                "eng.1" to "Английская Премьер-лига",
+                "esp.1" to "Испанская Ла Лига",
+                "ger.1" to "Бундеслига",
+                "ita.1" to "Серия А",
+                "fra.1" to "Лига 1",
+                "uefa.champions" to "Лига чемпионов"
+            )
+            "Теннис" -> listOf(
+                "atp" to "ATP",
+                "wta" to "WTA"
+            )
+            "Хоккей" -> listOf("nhl" to "NHL")
+            else -> return FeedResult(emptyList(), "ESPN Scoreboard", now(), "Выберите конкретный вид спорта.")
         }
+
+        val results = coroutineScope {
+            leagues.map { (leagueCode, leagueName) ->
+                async { loadLeague(sport, leagueCode, leagueName) }
+            }.awaitAll()
+        }
+
+        val events = results.flatMap { it.events }.distinctBy { it.id }
+            .sortedBy { it.startTime }
+        val errors = results.mapNotNull { it.message }.distinct()
+        val message = when {
+            events.isNotEmpty() -> if (errors.isNotEmpty()) "Часть турниров временно недоступна: ${errors.size}." else null
+            errors.isNotEmpty() -> errors.joinToString(" ")
+            else -> "Источник доступен, но сейчас не вернул событий."
+        }
+        val result = FeedResult(
+            events = events,
+            source = "ESPN Scoreboard",
+            updatedAt = now(),
+            message = message
+        )
+        synchronized(cache) { cache[sport] = System.currentTimeMillis() to result }
+        return result
+    }
+
+    private suspend fun loadLeague(
+        sport: String,
+        leagueCode: String,
+        leagueName: String
+    ): FeedResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL("https://site.api.espn.com/apis/site/v2/sports/$path/scoreboard").openConnection() as HttpURLConnection).apply {
+            val category = if (sport == "Футбол") "soccer" else if (sport == "Теннис") "tennis" else "hockey"
+            val endpoint = "https://site.api.espn.com/apis/site/v2/sports/$category/$leagueCode/scoreboard"
+            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "SPORT-MASTER-AI-Android/1.0")
             }
+
             val code = connection.responseCode
             if (code !in 200..299) {
-                return@withContext FeedResult(emptyList(), "ESPN Scoreboard", now(), "Источник вернул HTTP $code.")
+                return@withContext FeedResult(emptyList(), "ESPN", now(), "$leagueName: HTTP $code.")
             }
+
             val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             val eventsJson = root.optJSONArray("events")
             val events = mutableListOf<SportEvent>()
+
             if (eventsJson != null) {
                 for (i in 0 until eventsJson.length()) {
                     val event = eventsJson.optJSONObject(i) ?: continue
@@ -72,26 +120,37 @@ class EspnScoreboardProvider {
                     var awayName = ""
                     var homeScore: String? = null
                     var awayScore: String? = null
+
                     if (competitors != null) {
                         for (j in 0 until competitors.length()) {
                             val competitor = competitors.optJSONObject(j) ?: continue
-                            val teamName = competitor.optJSONObject("team")?.optString("displayName").orEmpty()
-                            val score = competitor.optString("score").takeIf { it.isNotBlank() && it != "null" }
-                            if (competitor.optString("homeAway") == "home") {
-                                homeName = teamName
+                            val participant = competitor.optJSONObject("team")
+                                ?.optString("displayName")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: competitor.optJSONObject("athlete")?.optString("displayName").orEmpty()
+                            val score = competitor.optString("score")
+                                .takeIf { it.isNotBlank() && it != "null" }
+
+                            if (competitor.optString("homeAway") == "home" || j == 0) {
+                                homeName = participant
                                 homeScore = score
                             } else {
-                                awayName = teamName
+                                awayName = participant
                                 awayScore = score
                             }
                         }
                     }
-                    val status = event.optJSONObject("status")?.optJSONObject("type")?.optString("shortDetail").orEmpty()
+
+                    val status = event.optJSONObject("status")
+                        ?.optJSONObject("type")
+                        ?.optString("shortDetail")
+                        .orEmpty()
+
                     events.add(
                         SportEvent(
-                            id = event.optString("id", "$sport-$i"),
+                            id = event.optString("id", "$leagueCode-$i"),
                             sport = sport,
-                            league = sport,
+                            league = leagueName,
                             name = event.optString("name", "Событие"),
                             startTime = event.optString("date"),
                             status = status.ifBlank { "В расписании" },
@@ -104,16 +163,15 @@ class EspnScoreboardProvider {
                     )
                 }
             }
-            FeedResult(events, "ESPN Scoreboard", now(), if (events.isEmpty()) "Источник доступен, но сейчас не вернул событий для этой дисциплины." else null)
+
+            FeedResult(events, "ESPN", now())
         } catch (e: Exception) {
-            FeedResult(emptyList(), "ESPN Scoreboard", now(), "Не удалось получить данные: ${e.message ?: "ошибка сети"}")
+            FeedResult(emptyList(), "ESPN", now(), "$leagueName: ${e.message ?: "ошибка сети"}.")
         } finally {
             connection?.disconnect()
         }
-        }
-        synchronized(cache) { cache[sport] = System.currentTimeMillis() to result }
-        return result
     }
 
-    private fun now(): String = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date())
+    private fun now(): String =
+        SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date())
 }
