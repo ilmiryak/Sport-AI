@@ -6,6 +6,12 @@ compatibility_date = "2026-12-08"
 binding = "SPORT_DATA"
 id = "a05c1fc83e9e486b9c802130d1e5e85d"
 
+[[d1_databases]]
+binding = "DB"
+database_name = "sport-master-ai-db"
+database_id = "3b91babe-0fd4-45a3-bce6-e4d1aae49138"
+migrations_dir = "migrations"
+
 [observability]
 enabled = true
 
