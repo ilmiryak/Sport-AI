@@ -26,7 +26,20 @@ test("archive accepts a verified football final and normalizes identity", () => 
   assert.equal(row.providerEventId, "fixture-101");
 });
 
-test("archive rejects live, unknown, incomplete and malformed football results", () => {
+
+test("archive accepts the current Russian feed labels and identifies NHL/KHL by source", () => {
+  const footballRow = buildArchiveRecord({ ...football, sport: "Футбол" }, NOW);
+  assert.equal(footballRow.sport, "football");
+  const nhlRow = buildArchiveRecord({
+    ...football, sport: "Хоккей", source: "SportAPI.ai", status: "FT",
+  }, NOW);
+  assert.equal(nhlRow.sport, "hockey");
+  const khlRow = buildArchiveRecord({
+    ...football, sport: "Хоккей", source: "SportStatsAPI", status: "Finished",
+  }, NOW);
+  assert.equal(khlRow.sport, "hockey");
+});
+\ntest("archive rejects live, unknown, incomplete and malformed football results", () => {
   assert.equal(buildArchiveRecord({ ...football, status: "LIVE" }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, status: "mystery" }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, homeScore: null }, NOW), null);
