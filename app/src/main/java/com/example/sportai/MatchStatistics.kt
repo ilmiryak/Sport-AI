@@ -46,11 +46,15 @@ object MatchStatistics {
             when {
                 teamScore > opponentScore -> wins++
                 teamScore < opponentScore -> losses++
+                event.sport.equals("Теннис", ignoreCase = true) -> Unit
                 else -> draws++
             }
         }
 
-        return TeamFormSummary(team, completed.size, wins, draws, losses)
+        // Equal tennis scores are ambiguous/incomplete for a winner-based summary,
+        // so they are excluded rather than being misreported as draws.
+        val countedMatches = wins + draws + losses
+        return TeamFormSummary(team, countedMatches, wins, draws, losses)
     }
 
     private fun isCompleted(status: String): Boolean {
