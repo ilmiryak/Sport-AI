@@ -1,0 +1,195 @@
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
+const SPORTS = {
+  football: "Футбол",
+  tennis: "Теннис",
+  hockey: "Хоккей",
+};
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
+}
+function list(payload) {
+  return Array.isArray(payload?.data) ? payload.data : [];
+}
+function text(value, fallback = "") {
+  return value == null ? fallback : String(value);
+}
+function eventBase({ id, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, source }) {
+  if (!id || !homeName || !awayName) return null;
+  return {
+    id: String(id),
+    sport,
+    league: text(league, "Турнир не указан"),
+    name: `${homeName} — ${awayName}`,
+    startTime: text(startTime),
+    status: text(status, "Статус не указан"),
+    homeName: text(homeName),
+    awayName: text(awayName),
+    homeScore: homeScore == null ? null : text(homeScore),
+    awayScore: awayScore == null ? null : text(awayScore),
+    source,
+  };
+}
+
+export function normalizeFootball(payload) {
+  return list(payload).map((m) => eventBase({
+    id: `sportapi-football-${m.id}`,
+    sport: SPORTS.football,
+    league: m.league_name,
+    startTime: m.kickoff_utc || m.datetime || m.date,
+    status: m.status,
+    homeName: m.home_team,
+    awayName: m.away_team,
+    homeScore: m.home_score,
+    awayScore: m.away_score,
+    source: "SportAPI.ai",
+  })).filter(Boolean);
+}
+
+export function normalizeHockey(payload) {
+  return list(payload).map((m) => eventBase({
+    id: `sportapi-hockey-${m.id}`,
+    sport: SPORTS.hockey,
+    league: m.league?.name || m.league?.slug,
+    startTime: m.start,
+    status: m.status,
+    homeName: m.home?.name,
+    awayName: m.away?.name,
+    homeScore: m.home?.score,
+    awayScore: m.away?.score,
+    source: "SportAPI.ai",
+  })).filter(Boolean);
+}
+
+export function normalizeTennis(payload) {
+  return list(payload).map((m) => {
+    const sets = m.score?.sets;
+    return eventBase({
+      id: `livetennis-${m.id}`,
+      sport: SPORTS.tennis,
+      league: m.tournament,
+      startTime: m.scheduled_time || m.live_at,
+      status: m.event_status ? `${m.status} · ${m.event_status}` : m.status,
+      homeName: m.players?.p1?.name,
+      awayName: m.players?.p2?.name,
+      homeScore: Array.isArray(sets) ? sets[0] : null,
+      awayScore: Array.isArray(sets) ? sets[1] : null,
+      source: "Live Tennis API",
+    });
+  }).filter(Boolean);
+}
+
+async function providerJson(url, key, headerName) {
+  const response = await fetch(url, {
+    headers: { [headerName]: key, accept: "application/json" },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error(`Provider HTTP ${response.status}`);
+  const body = await response.json();
+  if (body?.success === false || body?.error) throw new Error(text(body.error, "Provider rejected request"));
+  return body;
+}
+
+async function saveSnapshot(env, sport, events, sources, errors) {
+  if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
+  const snapshot = {
+    events: [...new Map(events.map((event) => [event.id, event])).values()]
+      .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    source: sources.join(" + "),
+    updatedAt: new Date().toISOString(),
+    message: errors.length ? `Часть данных недоступна: ${errors.join("; ")}` : null,
+  };
+  await env.SPORT_DATA.put(`events:${sport}`, JSON.stringify(snapshot), { expirationTtl: 21600 });
+  return snapshot;
+}
+
+function utcDate(offsetDays = 0) {
+  const date = new Date(Date.now() + offsetDays * 86400000);
+  return date.toISOString().slice(0, 10);
+}
+
+async function refreshFootball(env) {
+  if (!env.SPORTAPI_KEY) return;
+  const dates = [utcDate(0), utcDate(1)];
+  const results = await Promise.allSettled(dates.map((date) =>
+    providerJson(`https://sportapi.ai/api/fixtures/date/${date}`, env.SPORTAPI_KEY, "X-Api-Key")
+  ));
+  const events = [];
+  const errors = [];
+  for (const result of results) {
+    if (result.status === "fulfilled") events.push(...normalizeFootball(result.value));
+    else errors.push(result.reason?.message || "ошибка SportAPI.ai");
+  }
+  await saveSnapshot(env, "football", events, ["SportAPI.ai"], errors);
+}
+
+async function refreshHockey(env) {
+  if (!env.SPORTAPI_KEY) return;
+  const dates = [utcDate(0), utcDate(1)];
+  const results = await Promise.allSettled(dates.map((date) =>
+    providerJson(`https://sportapi.ai/api/hockey/games/date/${date}?league=nhl`, env.SPORTAPI_KEY, "X-Api-Key")
+  ));
+  const events = [];
+  const errors = [];
+  for (const result of results) {
+    if (result.status === "fulfilled") events.push(...normalizeHockey(result.value));
+    else errors.push(result.reason?.message || "ошибка SportAPI.ai");
+  }
+  await saveSnapshot(env, "hockey", events, ["SportAPI.ai"], errors);
+}
+
+async function refreshTennis(env, scheduledTime) {
+  if (!env.LIVETENNISAPI_KEY) return;
+  // Alternate live and upcoming lists to stay below the FREE 100-calls/day quota.
+  const status = new Date(scheduledTime).getUTCMinutes() < 30 ? "live" : "upcoming";
+  const url = `https://api.livetennisapi.com/api/public/v1/matches?status=${status}&limit=200`;
+  try {
+    const payload = await providerJson(url, env.LIVETENNISAPI_KEY, "X-API-Key");
+    const events = normalizeTennis(payload);
+    const previous = env.SPORT_DATA ? await env.SPORT_DATA.get("events:tennis", "json") : null;
+    const merged = [...(previous?.events || []), ...events];
+    await saveSnapshot(env, "tennis", merged, ["Live Tennis API"], []);
+  } catch (error) {
+    const previous = env.SPORT_DATA ? await env.SPORT_DATA.get("events:tennis", "json") : null;
+    const message = error?.message || "ошибка Live Tennis API";
+    if (previous && env.SPORT_DATA) {
+      previous.message = `Последнее обновление не удалось: ${message}`;
+      await env.SPORT_DATA.put("events:tennis", JSON.stringify(previous), { expirationTtl: 21600 });
+    }
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, OPTIONS",
+        "access-control-allow-headers": "content-type",
+      } });
+    }
+    if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+    if (url.pathname === "/health") {
+      return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA) });
+    }
+    if (url.pathname === "/v1/events") {
+      const sport = url.searchParams.get("sport");
+      if (!Object.hasOwn(SPORTS, sport)) return json({ error: "unsupported_sport", supported: Object.keys(SPORTS) }, 400);
+      if (!env.SPORT_DATA) return json({ error: "storage_not_configured" }, 503);
+      const snapshot = await env.SPORT_DATA.get(`events:${sport}`, "json");
+      if (!snapshot) return json({ events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." }, 200);
+      return json(snapshot, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
+    }
+    return json({ error: "not_found" }, 404);
+  },
+
+  async scheduled(controller, env, ctx) {
+    const tasks = [
+      refreshFootball(env),
+      refreshHockey(env),
+      refreshTennis(env, controller.scheduledTime),
+    ];
+    ctx.waitUntil(Promise.allSettled(tasks));
+  },
+};
