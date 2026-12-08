@@ -45,7 +45,7 @@ class MatchStatisticsTest {
         assertEquals(2, result.wins)
         assertEquals(1, result.draws)
         assertEquals(1, result.losses)
-        assertEquals(100.0 / 3.0, result.winRate, 0.001)
+        assertEquals(50.0, result.winRate, 0.001)
     }
 
     @Test
