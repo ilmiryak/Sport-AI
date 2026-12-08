@@ -169,3 +169,19 @@ export async function archiveCompletedMatches(db, matches, now = new Date().toIS
   await db.batch(statements);
   return { accepted: records.length, rejected: matches.length - records.length };
 }
+
+/**
+ * Archive only football and hockey events from the existing provider feeds.
+ * Tennis is intentionally excluded until completed-results access and retention
+ * rights are confirmed. Provider event IDs are taken from the normalized feed ID.
+ */
+export async function archiveFootballAndHockeyFeed(db, matches, now = new Date().toISOString()) {
+  const eligible = matches.filter((match) => {
+    const sport = clean(match?.sport).toLowerCase();
+    return ["football", "футбол", "hockey", "хоккей", "nhl", "khl"].includes(sport);
+  }).map((match) => ({
+    ...match,
+    providerEventId: match.providerEventId || match.id || null,
+  }));
+  return archiveCompletedMatches(db, eligible, now);
+}
