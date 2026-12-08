@@ -131,12 +131,26 @@ class EspnScoreboardProvider {
                             val score = competitor.optString("score")
                                 .takeIf { it.isNotBlank() && it != "null" }
 
-                            if (competitor.optString("homeAway") == "home" || j == 0) {
-                                homeName = participant
-                                homeScore = score
-                            } else {
-                                awayName = participant
-                                awayScore = score
+                            // Respect ESPN's explicit side marker. Only fall back to
+                            // competitor order when the marker is absent or unknown.
+                            when (competitor.optString("homeAway").lowercase()) {
+                                "home" -> {
+                                    homeName = participant
+                                    homeScore = score
+                                }
+                                "away" -> {
+                                    awayName = participant
+                                    awayScore = score
+                                }
+                                else -> {
+                                    if (homeName.isBlank()) {
+                                        homeName = participant
+                                        homeScore = score
+                                    } else if (awayName.isBlank()) {
+                                        awayName = participant
+                                        awayScore = score
+                                    }
+                                }
                             }
                         }
                     }
