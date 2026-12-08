@@ -61,7 +61,7 @@ export function buildArchiveRecord(match, now = new Date().toISOString()) {
   const startTime = clean(match.startTime);
   const homeName = clean(match.homeName);
   const awayName = clean(match.awayName);
-  if (!source || !status || !finalStatus(match.sport, status)) return null;
+  if (!source || !status || !finalStatus(providerSport, status)) return null;
   if (!validUtc(startTime) || !homeName || !awayName || !validUtc(now)) return null;
 
   let homeScore = match.homeScore;
@@ -69,7 +69,7 @@ export function buildArchiveRecord(match, now = new Date().toISOString()) {
   let scoreDetailJson = null;
   let outcome = clean(match.outcome) || null;
 
-  if (match.sport === "tennis") {
+  if (providerSport === "tennis") {
     const scoreDetail = match.scoreDetail;
     if (!validTennisScore(scoreDetail)) return null;
     outcome = outcome || "completed";
@@ -97,7 +97,7 @@ export function buildArchiveRecord(match, now = new Date().toISOString()) {
 
   return {
     matchId: stableMatchId(identity),
-    sport: match.sport === "nhl" || match.sport === "khl" ? "hockey" : match.sport,
+    sport: providerSport === "nhl" || providerSport === "khl" ? "hockey" : providerSport,
     league: identity.league,
     startTimeUtc: startTime,
     homeName,
