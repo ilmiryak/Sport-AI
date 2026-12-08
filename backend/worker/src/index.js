@@ -50,8 +50,8 @@ export function isFinalNhlStatus(status) {
   return ["FT", "AOT", "AP"].includes(normalizedStatus(status));
 }
 
-// SportStatsAPI's documented raw KHL status is "Finished". Do not infer a
-// final result from status_code until its exact enum is verified.
+// SportStatsAPI documents raw "Finished" and normalized final status codes.
+// Unknown KHL statuses remain non-final.
 export function isFinalKhlStatus(status) {
   return ["finished", "final", "final_overtime", "final_penalties"].includes(String(status ?? "").trim().toLowerCase());
 }
