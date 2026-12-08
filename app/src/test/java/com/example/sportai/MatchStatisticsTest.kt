@@ -11,10 +11,11 @@ class MatchStatisticsTest {
         home: String,
         away: String,
         homeScore: String?,
-        awayScore: String?
+        awayScore: String?,
+        sport: String = "Футбол"
     ) = SportEvent(
         id = id,
-        sport = "Футбол",
+        sport = sport,
         league = "Тестовая лига",
         name = "$home — $away",
         startTime = date,
@@ -71,6 +72,39 @@ class MatchStatisticsTest {
         assertEquals(0.0, result.winRate, 0.0)
         assertEquals(0.0, result.drawRate, 0.0)
         assertEquals(0.0, result.lossRate, 0.0)
+    }
+
+    @Test
+    fun tennisDoesNotCountEqualScoresAsDraws() {
+        val events = listOf(
+            event("1", "2026-01-01", "Final", "Alpha", "Beta", "2", "0", "Теннис"),
+            event("2", "2026-01-02", "Final", "Gamma", "Alpha", "0", "2", "Теннис"),
+            event("3", "2026-01-03", "Final", "Alpha", "Delta", "1", "1", "Теннис")
+        )
+
+        val result = MatchStatistics.summarize("Alpha", events)
+
+        assertEquals(2, result.matches)
+        assertEquals(1, result.wins)
+        assertEquals(0, result.draws)
+        assertEquals(1, result.losses)
+        assertEquals(50.0, result.winRate, 0.001)
+        assertEquals(50.0, result.lossRate, 0.001)
+    }
+
+    @Test
+    fun hockeyFinalAfterOvertimeIsCountedAsCompleted() {
+        val events = listOf(
+            event("1", "2026-01-01", "Final/OT", "Alpha", "Beta", "3", "2", "Хоккей"),
+            event("2", "2026-01-02", "Final/SO", "Gamma", "Alpha", "1", "2", "Хоккей")
+        )
+
+        val result = MatchStatistics.summarize("Alpha", events)
+
+        assertEquals(2, result.matches)
+        assertEquals(2, result.wins)
+        assertEquals(0, result.draws)
+        assertEquals(0, result.losses)
     }
 
     @Test(expected = IllegalArgumentException::class)
