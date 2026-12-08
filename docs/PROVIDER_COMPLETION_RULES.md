@@ -28,7 +28,8 @@ Source: https://sportapi.ai/docs
 Documented raw status examples/filter vocabulary:
 - Finished candidate: raw `status = "Finished"`.
 - Not final: `Not Started`, `1st Period`, `2nd Period`, `3rd Period`, `Over Time`.
-- The response also provides `status_code`, described as a normalized cross-sport code. The exact hockey final code should be verified against a real response / OpenAPI enum before coding; do not assume it from the raw status.
+- OpenAPI confirms normalized final codes: `final`, `final_overtime`, `final_penalties`. Other statuses such as `scheduled`, `live`, `intermission`, `postponed`, `suspended`, `abandoned`, `cancelled`, `unknown`, and `awaiting_result` are not final results.
+- The archive classifier accepts only raw `Finished` or one of those three normalized final codes.
 - Require both team names, valid UTC start time and both scores.
 - Treat unknown statuses and `awaiting_result` as not final.
 
@@ -39,7 +40,8 @@ Source: https://sportstatsapi.com/docs/api/hockey-matches/
 Documented match statuses:
 - Final lifecycle status: `completed`.
 - Not final: `upcoming`, `live`.
-- Separate terminal / outcome values include `completed`, `retired`, `walkover`, `default`, `abandoned`, `unresolved`.
+- The match object has a separate `outcome`: `completed`, `retired`, `walkover`, `default`, `abandoned`, or `unresolved`.
+- Full score shape is documented: `sets: [sets_p1, sets_p2]`; `games: [games_p1, games_p2]`, with each side holding one value per set (for example `[[6,3,2],[4,6,1]]` means 6-4, 3-6, 2-1). `sets` is sets won, not the games score. Preserve both arrays and the outcome separately; do not flatten them into one home/away score pair.
 - Store the lifecycle status and outcome separately. `abandoned` and `unresolved` are not settled match results. Keep retirement / walkover / default distinctly labelled; do not treat them as ordinary completed full matches.
 - Require both player identities and a valid match identity/time. Validate the full score representation before using it as a model target; the current live normalizer's first-set fields are not a complete match score.
 
@@ -68,4 +70,10 @@ Never infer completion from elapsed time, non-null scores, a closed fixture list
 
 ## Current implementation decision
 
-No production code or provider polling has been changed in this phase. Before enabling archive writes, confirm the SportStatsAPI KHL `status_code` final enum from an actual response / OpenAPI schema and verify the full tennis score shape.
+No production code or provider polling has been changed in this phase. The KHL normalized final enum and Live Tennis full-score shape are now confirmed from provider OpenAPI/reference documentation. Before enabling archive writes, still validate representative real payloads and tennis outcome handling, then add sport-specific score-quality tests.
+
+## Schema verification update — 2026-12-08
+
+- SportStatsAPI OpenAPI dto.HockeyMatchResponse.status_code enum confirms final, final_overtime, and final_penalties as the normalized hockey final states. The same enum explicitly includes non-final / invalid states such as scheduled, live, intermission, postponed, suspended, abandoned, cancelled, unknown, and awaiting_result.
+- Live Tennis API reference confirms sets is a two-element array of sets won, while games is two arrays containing per-set game counts. Keep both; a single pair of values is not a full tennis score. Keep lifecycle status and outcome as separate fields.
+- These checks are documentation-level confirmations. No provider request, cron schedule, KV behavior, D1 write, or production refresh behavior was changed.
