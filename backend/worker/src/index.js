@@ -60,6 +60,21 @@ export function isFinalTennisStatus(status) {
   return String(status ?? "").trim().toLowerCase() === "completed";
 }
 
+// Validate the documented Live Tennis archive score shape without flattening sets/games.
+export function normalizeTennisArchiveScore(score) {
+  const validCount = (value) => Number.isInteger(Number(value)) && Number(value) >= 0 && String(value).trim() !== "";
+  const sets = score?.sets;
+  const games = score?.games;
+  if (!Array.isArray(sets) || sets.length !== 2 || !sets.every(validCount)) return null;
+  if (!Array.isArray(games) || games.length !== 2 || !games.every(Array.isArray)) return null;
+  if (games[0].length === 0 || games[0].length !== games[1].length) return null;
+  if (![...games[0], ...games[1]].every(validCount)) return null;
+  return {
+    sets: sets.map(Number),
+    games: games.map((side) => side.map(Number)),
+  };
+}
+
 export function hasValidFinalScore(homeScore, awayScore) {
   const valid = (value) => value !== null && value !== undefined &&
     String(value).trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0;
