@@ -13,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,12 +49,26 @@ fun SportMasterApp() {
     var feed by remember { mutableStateOf<FeedResult?>(null) }
     var loading by remember { mutableStateOf(false) }
     val provider = remember { EspnScoreboardProvider() }
+    val context = LocalContext.current
+    val database = remember { SportsDatabase(context.applicationContext) }
     val sports = listOf("Футбол", "Теннис", "Хоккей")
 
     LaunchedEffect(selectedSport, refreshKey) {
         loading = true
         feed = null
-        feed = provider.load(selectedSport)
+        val latest = provider.load(selectedSport)
+        val storedEvents = withContext(Dispatchers.IO) {
+            runCatching {
+                if (latest.events.isNotEmpty()) database.saveEvents(latest.events)
+                database.getEvents(selectedSport)
+            }.getOrDefault(emptyList())
+        }
+        feed = when {
+            latest.events.isNotEmpty() -> latest
+            latest.message != null && latest.message != "Источник доступен, но сейчас не вернул событий." && storedEvents.isNotEmpty() ->
+                latest.copy(events = storedEvents, message = "${latest.message} Показаны ранее сохранённые события.")
+            else -> latest
+        }
         loading = false
     }
 
