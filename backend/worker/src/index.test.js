@@ -26,6 +26,23 @@ test("hockey normalizer preserves overtime status and score", () => {
   assert.equal(event.league, "NHL");
 });
 
+test("captured NHL final feed record preserves the original provider ID", () => {
+  const [event] = normalizeHockey({ data: [{
+    id: 3955,
+    league: { name: "National Hockey League" },
+    start: "2026-12-08T00:00:00Z",
+    status: "AP",
+    home: { name: "Tampa Bay Lightning", score: 2 },
+    away: { name: "Columbus Blue Jackets", score: 3 },
+  }] });
+  assert.equal(event.id, "sportapi-hockey-3955");
+  assert.equal(event.providerEventId, "3955");
+  assert.equal(event.status, "AP");
+  assert.equal(event.homeScore, "2");
+  assert.equal(event.awayScore, "3");
+  assert.equal(JSON.parse(JSON.stringify(event)).providerEventId, "3955");
+});
+
 test("KHL normalizer maps SportStatsAPI match fields", () => {
   const [event] = normalizeKhl({ data: [{
     id: 4901, league_id: "l49c", league_name: "Russia: KHL",
