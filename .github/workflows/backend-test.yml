@@ -1,0 +1,31 @@
+name: Backend worker tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/worker/**"
+      - ".github/workflows/backend-test.yml"
+  pull_request:
+    paths:
+      - "backend/worker/**"
+      - ".github/workflows/backend-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run backend unit tests
+        working-directory: backend/worker
+        run: npm test
