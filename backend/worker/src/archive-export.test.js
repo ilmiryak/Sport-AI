@@ -27,6 +27,8 @@ test("Excel XML contains three worksheets and escapes provider text", () => {
   assert.match(xml, /A &amp; B/);
   assert.match(xml, /&lt;Home&gt;/);
   assert.match(xml, /2 — 1/);
+  assert.match(xml, /ss:HRef="https:\/\/sportstatsapi.com"/);
+  assert.match(xml, /Data: SportStatsAPI/);
 });
 
 test("export reads only D1 and returns separate counts for all three sports", async () => {
