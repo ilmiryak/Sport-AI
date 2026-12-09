@@ -79,9 +79,9 @@ class EspnScoreboardProvider : SportsDataSource {
             .sortedBy { it.startTime }
         val errors = results.mapNotNull { it.message }.distinct()
         val message = when {
-            events.isNotEmpty() -> if (errors.isNotEmpty()) "Часть турниров временно недоступна: ${errors.size}." else null
-            errors.isNotEmpty() -> errors.joinToString(" ")
-            else -> "Источник доступен, но сейчас не вернул событий."
+            errors.isNotEmpty() -> "ESPN Scoreboard: ${errors.joinToString("; ")}"
+            events.isNotEmpty() -> null
+            else -> "ESPN Scoreboard: источник доступен, но сейчас не вернул событий."
         }
         val result = FeedResult(events, "ESPN Scoreboard", now(), message)
         synchronized(cache) { cache[sport] = System.currentTimeMillis() to result }
