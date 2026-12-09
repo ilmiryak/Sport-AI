@@ -208,7 +208,7 @@ fun SportMasterApp() {
                                 Text(if (refreshing) "Обновление…" else "Автообновление: 60 сек.", color = Accent, fontSize = 10.sp)
                             }
                             Text("Источник: ${feed?.source ?: "ESPN Scoreboard"}", color = Muted, fontSize = 12.sp)
-                            Text("Обновлено: ${feed?.updatedAt ?: "—"}", color = Muted, fontSize = 11.sp)
+                            Text("Обновлено: ${EventDateFormatter.formatTimestamp(feed?.updatedAt ?: "—")}", color = Muted, fontSize = 11.sp)
                             feed?.message?.let { Text(it, color = Color(0xFFFFC857), fontSize = 12.sp) }
                         }
                     }
@@ -238,7 +238,7 @@ fun SportMasterApp() {
                             Text("Завершённые матчи: ${completedEvents.size}", color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text("Результаты сохраняются в памяти устройства и используются для исторической аналитики.", color = Muted, fontSize = 12.sp)
                             Text("Источник: ${feed?.source ?: "Локальная история"}", color = Muted, fontSize = 11.sp)
-                            Text("Обновлено: ${feed?.updatedAt ?: "—"}", color = Muted, fontSize = 11.sp)
+                            Text("Обновлено: ${EventDateFormatter.formatTimestamp(feed?.updatedAt ?: "—")}", color = Muted, fontSize = 11.sp)
                             feed?.message?.let { Text(it, color = Color(0xFFFFC857), fontSize = 12.sp) }
                         }
                     }
