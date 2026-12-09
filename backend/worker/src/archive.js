@@ -11,13 +11,18 @@ function clean(value) {
 
 function validUtc(value) {
   const input = clean(value);
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(input) &&
-    Number.isFinite(Date.parse(input));
+  const match = input.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?Z$/);
+  if (!match || !Number.isFinite(Date.parse(input))) return false;
+  const [, year, month, day, hour, minute, second] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day && date.getUTCHours() === hour &&
+    date.getUTCMinutes() === minute && date.getUTCSeconds() === second;
 }
 
 function validScore(value) {
   return value !== null && value !== undefined && clean(value) !== "" &&
-    Number.isFinite(Number(value)) && Number(value) >= 0;
+    Number.isInteger(Number(value)) && Number(value) >= 0;
 }
 
 function validTennisScore(score) {
