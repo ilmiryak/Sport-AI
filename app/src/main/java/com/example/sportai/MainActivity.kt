@@ -205,7 +205,7 @@ fun SportMasterApp() {
                         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (loading) "Загрузка событий..." else "Спортивные события", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(if (refreshing) "Обновление…" else "Автообновление: 60 сек.", color = Accent, fontSize = 10.sp)
+                                Text(if (refreshing) "Обновление…" else "Автопроверка: 60 сек.", color = Accent, fontSize = 10.sp)
                             }
                             Text("Источник: ${feed?.source ?: "ESPN Scoreboard"}", color = Muted, fontSize = 12.sp)
                             Text("Обновлено: ${EventDateFormatter.formatTimestamp(feed?.updatedAt ?: "—")}", color = Muted, fontSize = 11.sp)
