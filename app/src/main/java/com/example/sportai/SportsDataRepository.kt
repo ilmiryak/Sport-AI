@@ -35,12 +35,13 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                 "${event.sport.lowercase(Locale.ROOT)}|id|${event.id}"
             }
         }.sortedBy { it.startTime }
-        val messages = results.mapNotNull { it.message }.distinct()
+        val messages = results.mapNotNull { result ->
+            result.message?.takeIf { it.isNotBlank() }?.let { "${result.source}: $it" }
+        }.distinct()
         val names = results.map { it.source }.distinct()
         val message = when {
-            events.isNotEmpty() && messages.isNotEmpty() -> "Часть источников сообщила о проблемах: ${messages.size}."
+            messages.isNotEmpty() -> messages.joinToString("\n")
             events.isNotEmpty() -> null
-            messages.isNotEmpty() -> messages.joinToString(" ")
             else -> "Источники доступны, но событий пока нет."
         }
         return FeedResult(events, names.joinToString(" + "), results.lastOrNull()?.updatedAt ?: "—", message)

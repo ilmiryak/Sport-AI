@@ -15,6 +15,16 @@ class EventDateFormatterTest {
     }
 
     @Test
+    fun formatsIsoTimestampWithMilliseconds() {
+        val result = EventDateFormatter.formatTimestamp("2026-12-09T20:00:04.252Z")
+        assertEquals(
+            java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss", java.util.Locale.getDefault())
+                .format(java.util.Date.from(java.time.Instant.parse("2026-12-09T20:00:04.252Z"))),
+            result
+        )
+    }
+
+    @Test
     fun keepsUnknownDateVisibleInsteadOfHidingIt() {
         assertEquals("неизвестно", EventDateFormatter.format("неизвестно"))
     }
