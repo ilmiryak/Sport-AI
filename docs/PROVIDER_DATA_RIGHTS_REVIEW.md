@@ -28,7 +28,7 @@ Published terms: https://sportstatsapi.com/legal/terms/
 - Section 10 prohibits reselling/redistributing the raw feed, competing APIs and bulk database products. Showing data within the user's own product is not redistribution.
 - Section 12 says source-specific licence/attribution conditions remain applicable. The response may include `meta.sources`; preserve and honour any required source credit.
 - Section 15 states that from 1 January 2027 the Free plan is limited to 30 requests/day for the whole account, matches from 3 days back to 3 days ahead, and no live scores. Until 31 December 2026 the published limit is 100 requests/day.
-- The Worker cron remains every 30 minutes, but the feature branch now runs the KHL request only when the scheduled UTC minute is `00`: at most 24 KHL requests/day. The KHL date window is limited to today through three days ahead, matching the published Free-plan forward range. Manual `/admin/refresh` still performs a KHL refresh when explicitly invoked. These changes are feature-branch only and have not been deployed.
+- The Worker cron remains every 30 minutes, but the feature branch runs the KHL request only when the scheduled UTC minute is `00`. A shared KV one-hour throttle also applies to manual `/admin/refresh` calls, so repeated manual requests cannot bypass the guard; failed attempts are throttled too. The KHL date window is limited to today through three days ahead, matching the published Free-plan forward range. These changes are feature-branch only and have not been deployed.
 
 Decision:
 - Historical storage of factual KHL results is expressly permitted under the published terms, but commercial use requires a paid plan/pay-per-call.
