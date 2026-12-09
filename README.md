@@ -66,3 +66,5 @@ Prefer documented APIs with clear terms of use. Free access, quotas and API avai
 ## Disclaimer
 
 SPORT MASTER AI is an informational sports-analysis project. Predictions are uncertain and are not guarantees of results. The app should not encourage users to stake money they cannot afford to lose.
+
+Preview redeploy trigger — 09.12.2026
