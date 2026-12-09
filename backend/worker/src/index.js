@@ -284,15 +284,26 @@ export function isKhlScheduledRefreshDue(scheduledTime) {
   return Number.isFinite(date.getTime()) && date.getUTCMinutes() === 0;
 }
 
+// Shared one-hour throttle for scheduled AND manual refreshes; manual requests cannot bypass the Free-plan guard.
+export function shouldRunKhlRefresh(lastAttemptAt, now = Date.now()) {
+  const lastAttempt = Date.parse(String(lastAttemptAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(nowMs)) return true;
+  return nowMs - lastAttempt >= 60 * 60 * 1000;
+}
+
 async function refreshKhl(env) {
-  if (!env.SPORTSTATS_API_KEY) return;
-  const from = utcDate(0);
-  const to = utcDate(3);
-  const url = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${from}&date_to=${to}&future=true&limit=100`;
+  if (!env.SPORTSTATS_API_KEY || !env.SPORT_DATA) return;
   const checkedAt = new Date().toISOString();
   try {
-    const payload = await providerJson(url, `Bearer ${env.SPORTSTATS_API_KEY}`, "Authorization");
-    if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
+    const lastAttemptAt = await env.SPORT_DATA.get("meta:khl:last-attempt-at");
+    if (!shouldRunKhlRefresh(lastAttemptAt, Date.parse(checkedAt))) return;
+    // Record attempts before the provider call, including failed attempts.
+    await env.SPORT_DATA.put("meta:khl:last-attempt-at", checkedAt, { expirationTtl: 7200 });
+    const from = utcDate(0);
+    const to = utcDate(3);
+    const url = "https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=" + from + "&date_to=" + to + "&future=true&limit=100";
+    const payload = await providerJson(url, "Bearer " + env.SPORTSTATS_API_KEY, "Authorization");
     const events = normalizeKhl(payload);
     const meta = payload?.meta || {};
     const snapshot = {
