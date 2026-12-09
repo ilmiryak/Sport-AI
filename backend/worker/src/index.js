@@ -285,15 +285,26 @@ export function isKhlScheduledRefreshDue(scheduledTime) {
   return Number.isFinite(date.getTime()) && date.getUTCMinutes() === 0;
 }
 
+// Shared one-hour throttle for scheduled AND manual refreshes; manual requests cannot bypass the Free-plan guard.
+export function shouldRunKhlRefresh(lastAttemptAt, now = Date.now()) {
+  const lastAttempt = Date.parse(String(lastAttemptAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(nowMs)) return true;
+  return nowMs - lastAttempt >= 60 * 60 * 1000;
+}
+
 async function refreshKhl(env) {
-  if (!env.SPORTSTATS_API_KEY) return;
-  const from = utcDate(0);
-  const to = utcDate(3);
-  const url = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${from}&date_to=${to}&future=true&limit=100`;
+  if (!env.SPORTSTATS_API_KEY || !env.SPORT_DATA) return;
   const checkedAt = new Date().toISOString();
   try {
-    const payload = await providerJson(url, `Bearer ${env.SPORTSTATS_API_KEY}`, "Authorization");
-    if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
+    const lastAttemptAt = await env.SPORT_DATA.get("meta:khl:last-attempt-at");
+    if (!shouldRunKhlRefresh(lastAttemptAt, Date.parse(checkedAt))) return;
+    // Record attempts before the provider call, including failed attempts.
+    await env.SPORT_DATA.put("meta:khl:last-attempt-at", checkedAt, { expirationTtl: 7200 });
+    const from = utcDate(0);
+    const to = utcDate(3);
+    const url = "https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=" + from + "&date_to=" + to + "&future=true&limit=100";
+    const payload = await providerJson(url, "Bearer " + env.SPORTSTATS_API_KEY, "Authorization");
     const events = normalizeKhl(payload);
     const meta = payload?.meta || {};
     const snapshot = {
@@ -360,7 +371,7 @@ export default {
       const page = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SPORT MASTER AI</title><body style="font:16px sans-serif;max-width:420px;margin:40px auto;padding:16px"><h2>Ручное обновление данных</h2><p>Введите секретный ключ REFRESH_TOKEN, сохранённый в Cloudflare.</p><input id="token" type="password" autocomplete="off" placeholder="Секретный ключ" style="box-sizing:border-box;width:100%;padding:12px"><button id="run" style="margin-top:12px;padding:12px;width:100%">Запустить обновление</button><pre id="result" style="white-space:pre-wrap"></pre><script>document.getElementById('run').onclick=async()=>{const r=document.getElementById('result');r.textContent='Запуск...';try{const x=await fetch('/admin/refresh',{method:'POST',headers:{Authorization:'Bearer '+document.getElementById('token').value}});r.textContent=await x.text()}catch(e){r.textContent='Ошибка запроса: '+e.message}}</script></body></html>`;
       return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
-    if (url.pathname === "/admin/archive/export" && request.method === "GET") {
+if (url.pathname === "/admin/archive/export" && request.method === "GET") {
       return new Response("<!doctype html><html lang=\"ru\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Экспорт архива — SPORT MASTER AI</title><body style=\"font:16px sans-serif;max-width:460px;margin:32px auto;padding:16px\"><h2>Экспорт результатов в Excel</h2><p>Выгрузка читает только уже сохранённые записи D1. Новые запросы к спортивным API не выполняются.</p><label>Начало периода <input id=\"from\" type=\"date\" value=\"2025-12-10\" style=\"display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px\"></label><label>Конец периода <input id=\"to\" type=\"date\" value=\"2026-12-10\" style=\"display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px\"></label><label>REFRESH_TOKEN <input id=\"token\" type=\"password\" autocomplete=\"off\" style=\"display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px\"></label><button id=\"run\" style=\"padding:12px;width:100%\">Скачать Excel</button><pre id=\"result\" style=\"white-space:pre-wrap\"></pre><script>document.getElementById('run').onclick=async()=>{const out=document.getElementById('result');out.textContent='Подготовка файла...';try{const response=await fetch('/admin/archive/export',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+document.getElementById('token').value},body:JSON.stringify({from:document.getElementById('from').value,to:document.getElementById('to').value})});if(!response.ok){out.textContent=await response.text();return;}const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='sport-master-ai-results.xls';a.click();URL.revokeObjectURL(url);out.textContent='Файл подготовлен. Если лист пустой, в архиве пока нет записей за этот период.';}catch(error){out.textContent='Ошибка: '+error.message;}}</script></body></html>", { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
     if (url.pathname === "/admin/archive/export" && request.method === "POST") {
@@ -382,7 +393,7 @@ export default {
         return json({ error: error?.message || "archive_export_failed" }, 400);
       }
     }
-    if (url.pathname === "/admin/refresh") {
+        if (url.pathname === "/admin/refresh") {
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
       if (!env.REFRESH_TOKEN || request.headers.get("authorization") !== `Bearer ${env.REFRESH_TOKEN}`) {
         return json({ error: "unauthorized" }, 401);
