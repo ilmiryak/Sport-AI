@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh } from "./index.js"
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -170,3 +170,13 @@ test("scheduled KHL refresh runs only at the top of each UTC hour", () => {
   assert.equal(isKhlScheduledRefreshDue(1796812200000), false);
   assert.equal(isKhlScheduledRefreshDue("not-a-date"), false);
 });
+
+
+test("KHL one-hour throttle applies equally to scheduled and manual refresh attempts", () => {
+  const now = Date.parse("2026-12-10T12:00:00.000Z");
+  assert.equal(shouldRunKhlRefresh(null, now), true);
+  assert.equal(shouldRunKhlRefresh("2026-12-10T11:30:00.000Z", now), false);
+  assert.equal(shouldRunKhlRefresh("2026-12-10T11:00:00.000Z", now), true);
+  assert.equal(shouldRunKhlRefresh("not-a-date", now), true);
+  assert.equal(shouldRunKhlRefresh("2026-12-10T12:01:00.000Z", now), false);
+}
