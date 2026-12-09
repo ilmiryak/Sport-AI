@@ -40,7 +40,7 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - SportStatsAPI OpenAPI confirms KHL `status_code` final values `final`, `final_overtime`, and `final_penalties`; raw `Finished` remains a documented final candidate. Live Tennis API documents the full score shape and separate `outcome` field.
 - Tests use representative fixtures, not captured final-result payloads from every provider. Real-payload validation remains open.
 - The archive helper now requires an explicit tennis `outcome`; retired/walkover/default rows are labelled with quality flags and must be excluded from ordinary win/loss training labels.
-- The feature branch keeps the global 30-minute cron unchanged, gates scheduled KHL refreshes to once per UTC hour, and applies a shared one-hour KV throttle to both scheduled and manual refreshes. The KHL query is limited to today through +3 days. This is not deployed to production.
+- The feature branch keeps the global 30-minute cron unchanged, gates scheduled KHL refreshes to once per UTC hour, and applies a shared one-hour KV cooldown check to both scheduled and manual refreshes. This blocks ordinary repeated sequential manual requests, but is not an atomic lock against simultaneous overlapping requests. The KHL query is limited to today through +3 days. This is not deployed to production.
 
 ### Phase 2 — D1 archive foundation
 
