@@ -54,7 +54,8 @@ jobs:
             echo "Could not determine the deployed workers.dev URL from Wrangler output."
             exit 1
           fi
-          curl --fail-with-body --silent --show-error \
+          curl --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 30 \
+            --fail-with-body --silent --show-error \
             --request POST "$WORKER_URL/run" \
             --header "Authorization: Bearer $D1_TEST_TOKEN" \
             --header "Content-Type: application/json"
