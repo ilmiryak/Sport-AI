@@ -39,7 +39,8 @@ function worksheet(name, rows) {
       row.status, row.outcome, row.source, row.score_detail_json,
     ].map(cell).join("")}</Row>`;
   }).join("");
-  return `<Worksheet ss:Name="${xmlEscape(name)}"><Table>${header}${body}</Table></Worksheet>`;
+  const attribution = name === "Хоккей" ? `<Row><Cell ss:HRef="https://sportstatsapi.com"><Data ss:Type="String">Data: SportStatsAPI</Data></Cell></Row>` : "";
+  return `<Worksheet ss:Name="${xmlEscape(name)}"><Table>${header}${body}${attribution}</Table></Worksheet>`;
 }
 
 export function buildExcelXml(sheets) {
