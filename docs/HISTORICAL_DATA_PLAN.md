@@ -40,7 +40,7 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - SportStatsAPI OpenAPI confirms KHL `status_code` final values `final`, `final_overtime`, and `final_penalties`; raw `Finished` remains a documented final candidate. Live Tennis API documents the full score shape and separate `outcome` field.
 - Tests use representative fixtures, not captured final-result payloads from every provider. Real-payload validation remains open.
 - The archive helper now requires an explicit tennis `outcome`; retired/walkover/default rows are labelled with quality flags and must be excluded from ordinary win/loss training labels.
-- The feature branch now keeps the global 30-minute cron unchanged but gates KHL refreshes to once per UTC hour and limits the KHL query to today through +3 days. Manual `/admin/refresh` remains unchanged. This is not deployed to production.
+- The feature branch keeps the global 30-minute cron unchanged, gates scheduled KHL refreshes to once per UTC hour, and applies a shared one-hour KV cooldown check to both scheduled and manual refreshes. This blocks ordinary repeated sequential manual requests, but is not an atomic lock against simultaneous overlapping requests. The KHL query is limited to today through +3 days. This is not deployed to production.
 
 ### Phase 2 — D1 archive foundation
 
@@ -51,7 +51,7 @@ Initial table: `matches`, with normalized event identity, participants, result, 
 - The main feature-branch `wrangler.toml` contains the D1 binding `DB`. This configuration is not deployed to production.
 - A separate smoke Worker and Wrangler config were added. Its GET endpoint checks the table; its token-protected POST endpoint performs a temporary INSERT/SELECT/DELETE cycle. It has no KV binding, cron or provider API calls.
 - The dedicated PR workflow successfully deployed the isolated Worker and completed the authenticated INSERT/SELECT/DELETE test. The temporary row was deleted. D1 connectivity and write permissions are confirmed.
-- The feature branch contains an opt-in archive hook for already-fetched football, NHL and KHL events only. It makes no additional provider calls. The hook is disabled unless `D1_ARCHIVE_ENABLED` is exactly `true`; it is not enabled in production. Tennis is deliberately excluded from this feed adapter.
+- The feature branch contains an opt-in archive hook for already-fetched football, NHL and KHL events only. It makes no additional provider calls. The hook is disabled unless `D1_ARCHIVE_ENABLED` is exactly `true`; it is not enabled in production. Tennis is deliberately excluded from this feed adapter. KHL manual refreshes share the same one-hour throttle as cron and cannot bypass the Free-plan request guard.
 - Normalized events now retain the provider event ID separately from the app display ID. If the provider ID is absent, the archive uses a deterministic fallback and marks the record accordingly; it no longer mislabels the normalized display ID as a provider ID.
 
 ### Phase 3 — controlled ingestion
