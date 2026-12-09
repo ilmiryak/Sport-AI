@@ -31,6 +31,16 @@ class SportsDataRepositoryTest {
         assertEquals("Часть источников сообщила о проблемах: 1.", result.message)
     }
 
+    @Test fun deduplicatesSameMatchWhenTimestampOffsetsDiffer() = runBlocking {
+        val firstEvent = event("espn-1", "2026-12-10T18:00:00Z")
+        val secondEvent = event("backend-2", "2026-12-10T20:00:00+02:00")
+        val a = FakeSource("ESPN", FeedResult(listOf(firstEvent), "ESPN", "10:00"))
+        val b = FakeSource("Backend", FeedResult(listOf(secondEvent), "Backend", "10:01"))
+        val result = SportsDataRepository(listOf(a, b)).load("Футбол")
+        assertEquals(1, result.events.size)
+        assertEquals("espn-1", result.events.single().id)
+    }
+
     @Test fun invalidatesAllSourcesForSelectedSport() {
         val a = FakeSource("A", FeedResult(emptyList(), "A", "—"))
         val b = FakeSource("B", FeedResult(emptyList(), "B", "—"))

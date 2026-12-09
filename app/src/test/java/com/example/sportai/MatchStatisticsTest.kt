@@ -119,6 +119,18 @@ class MatchStatisticsTest {
         assertEquals(0, result.losses)
     }
 
+    @Test
+    fun countsProviderSpecificFinalStatuses() {
+        val events = listOf(
+            event("football-pens", "2026-01-01", "PENS", "Alpha", "Beta", "4", "3", "Футбол"),
+            event("hockey-aot", "2026-01-02", "AOT", "Alpha", "Gamma", "3", "2", "Хоккей"),
+            event("khl-ot", "2026-01-03", "final_overtime", "Alpha", "Delta", "3", "2", "Хоккей"),
+            event("tennis-completed", "2026-01-04", "completed · retirement", "Alpha", "Epsilon", "2", "0", "Теннис")
+        )
+        assertEquals(4, events.count { MatchStatus.isCompleted(it) })
+        assertEquals(4, MatchStatistics.summarize("Alpha", events).matches)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNonPositiveLimit() {
         MatchStatistics.summarize("Alpha", emptyList(), 0)

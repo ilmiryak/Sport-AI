@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 /** Aggregates normalized events from independent providers. */
 class SportsDataRepository(private val sources: List<SportsDataSource>) {
@@ -22,12 +25,14 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
             } }.awaitAll()
         }
         val events = results.flatMap { it.events }.distinctBy { event ->
-            val home = event.homeName.trim().lowercase()
-            val away = event.awayName.trim().lowercase()
-            if (home.isNotBlank() && away.isNotBlank() && event.startTime.isNotBlank()) {
-                "${event.sport}|${event.startTime}|$home|$away"
+            val participants = listOf(
+                normalizeParticipant(event.homeName),
+                normalizeParticipant(event.awayName)
+            ).filter { it.isNotBlank() }.sorted()
+            if (participants.size == 2 && event.startTime.isNotBlank()) {
+                "${event.sport.lowercase(Locale.ROOT)}|${normalizeEventTime(event.startTime)}|${participants.joinToString("|")}"
             } else {
-                "${event.sport}|id|${event.id}"
+                "${event.sport.lowercase(Locale.ROOT)}|id|${event.id}"
             }
         }.sortedBy { it.startTime }
         val messages = results.mapNotNull { it.message }.distinct()
@@ -42,4 +47,26 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
     }
 
     fun invalidateCache(sport: String) { sources.forEach { it.invalidateCache(sport) } }
+}
+
+ 
+private fun normalizeParticipant(value: String): String =
+    value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+
+private fun normalizeEventTime(value: String): String {
+    val normalized = value.trim()
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mmXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXX",
+        "yyyy-MM-dd'T'HH:mm:ssXX",
+        "yyyy-MM-dd'T'HH:mm:ssX"
+    )
+    val epochMillis = patterns.firstNotNullOfOrNull { pattern ->
+        val parser = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+        val position = ParsePosition(0)
+        parser.parse(normalized, position)?.takeIf { position.index == normalized.length }?.time
+    }
+    return epochMillis?.toString() ?: normalized
 }

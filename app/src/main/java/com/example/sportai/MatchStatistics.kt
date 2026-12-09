@@ -1,7 +1,5 @@
 package com.example.sportai
 
-import java.util.Locale
-
 /**
  * Descriptive statistics from completed events only.
  * These rates describe the selected historical sample; they are not forecasts.
@@ -25,7 +23,7 @@ object MatchStatistics {
     fun summarize(team: String, events: List<SportEvent>, limit: Int = 10): TeamFormSummary {
         require(limit > 0) { "limit must be positive" }
         val completed = events.asSequence()
-            .filter { isCompleted(it.status) }
+            .filter { MatchStatus.isCompleted(it) }
             .filter { it.homeScore?.toIntOrNull() != null && it.awayScore?.toIntOrNull() != null }
             .filter { it.homeName.equals(team, ignoreCase = true) || it.awayName.equals(team, ignoreCase = true) }
             // Equal tennis scores are ambiguous/incomplete, so remove them before applying the sample limit.
@@ -58,19 +56,4 @@ object MatchStatistics {
         return TeamFormSummary(team, wins + draws + losses, wins, draws, losses)
     }
 
-    private fun isCompleted(status: String): Boolean {
-        val value = status.trim().lowercase(Locale.ROOT)
-        return value == "ft" ||
-            value == "aet" ||
-            value == "final" ||
-            value == "finished" ||
-            value == "full time" ||
-            value == "after extra time" ||
-            value == "after penalties" ||
-            value.startsWith("final/") ||
-            value.startsWith("final ") ||
-            value == "завершён" ||
-            value == "завершен" ||
-            value == "завершено"
-    }
 }
