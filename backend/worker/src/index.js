@@ -1,10 +1,11 @@
 import { archiveFootballAndHockeyFeed } from "./archive.js";
+import { createExcelArchive } from "./archive-export.js";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET, OPTIONS",
-  "access-control-allow-headers": "content-type",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, authorization",
 };
 const SPORTS = {
   football: "Футбол",
@@ -351,13 +352,35 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
         "access-control-allow-origin": "*",
-        "access-control-allow-methods": "GET, OPTIONS",
-        "access-control-allow-headers": "content-type",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "content-type, authorization",
       } });
     }
     if (url.pathname === "/admin" && request.method === "GET") {
       const page = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SPORT MASTER AI</title><body style="font:16px sans-serif;max-width:420px;margin:40px auto;padding:16px"><h2>Ручное обновление данных</h2><p>Введите секретный ключ REFRESH_TOKEN, сохранённый в Cloudflare.</p><input id="token" type="password" autocomplete="off" placeholder="Секретный ключ" style="box-sizing:border-box;width:100%;padding:12px"><button id="run" style="margin-top:12px;padding:12px;width:100%">Запустить обновление</button><pre id="result" style="white-space:pre-wrap"></pre><script>document.getElementById('run').onclick=async()=>{const r=document.getElementById('result');r.textContent='Запуск...';try{const x=await fetch('/admin/refresh',{method:'POST',headers:{Authorization:'Bearer '+document.getElementById('token').value}});r.textContent=await x.text()}catch(e){r.textContent='Ошибка запроса: '+e.message}}</script></body></html>`;
       return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/admin/archive/export" && request.method === "GET") {
+      return new Response("<!doctype html><html lang=\"ru\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Экспорт архива — SPORT MASTER AI</title><body style=\"font:16px sans-serif;max-width:460px;margin:32px auto;padding:16px\"><h2>Экспорт результатов в Excel</h2><p>Выгрузка читает только уже сохранённые записи D1. Новые запросы к спортивным API не выполняются.</p><label>Начало периода <input id=\"from\" type=\"date\" value=\"2025-12-10\" style=\"display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px\"></label><label>Конец периода <input id=\"to\" type=\"date\" value=\"2026-12-10\" style=\"display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px\"></label><label>REFRESH_TOKEN <input id=\"token\" type=\"password\" autocomplete=\"off\" style=\"display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px\"></label><button id=\"run\" style=\"padding:12px;width:100%\">Скачать Excel</button><pre id=\"result\" style=\"white-space:pre-wrap\"></pre><script>document.getElementById('run').onclick=async()=>{const out=document.getElementById('result');out.textContent='Подготовка файла...';try{const response=await fetch('/admin/archive/export',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+document.getElementById('token').value},body:JSON.stringify({from:document.getElementById('from').value,to:document.getElementById('to').value})});if(!response.ok){out.textContent=await response.text();return;}const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='sport-master-ai-results.xls';a.click();URL.revokeObjectURL(url);out.textContent='Файл подготовлен. Количество записей по видам спорта указано внутри книги.';}catch(error){out.textContent='Ошибка: '+error.message;}}</script></body></html>", { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/admin/archive/export" && request.method === "POST") {
+      if (!env.REFRESH_TOKEN || request.headers.get("authorization") !== `Bearer ${env.REFRESH_TOKEN}`) {
+        return json({ error: "unauthorized" }, 401);
+      }
+      if (!env.DB) return json({ error: "archive_storage_not_configured" }, 503);
+      let input;
+      try { input = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+      try {
+        const workbook = await createExcelArchive(env.DB, input.from, input.to);
+        return new Response(workbook.xml, { status: 200, headers: {
+          "content-type": "application/vnd.ms-excel; charset=utf-8",
+          "content-disposition": `attachment; filename="sport-master-ai-results.xls"`,
+          "cache-control": "no-store",
+          "x-archive-counts": JSON.stringify(workbook.counts),
+        } });
+      } catch (error) {
+        return json({ error: error?.message || "archive_export_failed" }, 400);
+      }
     }
     if (url.pathname === "/admin/refresh") {
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
