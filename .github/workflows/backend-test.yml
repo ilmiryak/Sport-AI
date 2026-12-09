@@ -29,3 +29,6 @@ jobs:
       - name: Run backend unit tests
         working-directory: backend/worker
         run: npm test
+      - name: Validate Wrangler production and Preview configuration without deploying
+        working-directory: backend/worker
+        run: npx --yes wrangler@^4.135.0 deploy --dry-run --config wrangler.toml
