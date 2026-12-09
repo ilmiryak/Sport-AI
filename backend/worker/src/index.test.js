@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -8,6 +8,8 @@ test("football normalizer maps names, UTC time and scores", () => {
     status: "FT", home_team: "Arsenal", away_team: "Leeds", home_score: 2, away_score: 1,
   }] });
   assert.equal(event.id, "sportapi-football-12");
+  assert.equal(event.providerEventId, "12");
+  assert.equal(JSON.parse(JSON.stringify(event)).providerEventId, "12");
   assert.equal(event.homeName, "Arsenal");
   assert.equal(event.awayScore, "1");
   assert.equal(event.startTime, "2026-12-08T19:00:00Z");
@@ -18,9 +20,27 @@ test("hockey normalizer preserves overtime status and score", () => {
     id: 21, league: { name: "NHL" }, start: "2026-12-08T20:00:00Z",
     status: "AOT", home: { name: "Home", score: 3 }, away: { name: "Away", score: 2 },
   }] });
+  assert.equal(event.providerEventId, "21");
   assert.equal(event.status, "AOT");
   assert.equal(event.homeScore, "3");
   assert.equal(event.league, "NHL");
+});
+
+test("representative NHL final fixture preserves the original provider ID", () => {
+  const [event] = normalizeHockey({ data: [{
+    id: 3955,
+    league: { name: "National Hockey League" },
+    start: "2026-12-08T00:00:00Z",
+    status: "AP",
+    home: { name: "Tampa Bay Lightning", score: 2 },
+    away: { name: "Columbus Blue Jackets", score: 3 },
+  }] });
+  assert.equal(event.id, "sportapi-hockey-3955");
+  assert.equal(event.providerEventId, "3955");
+  assert.equal(event.status, "AP");
+  assert.equal(event.homeScore, "2");
+  assert.equal(event.awayScore, "3");
+  assert.equal(JSON.parse(JSON.stringify(event)).providerEventId, "3955");
 });
 
 test("KHL normalizer maps SportStatsAPI match fields", () => {
@@ -31,6 +51,7 @@ test("KHL normalizer maps SportStatsAPI match fields", () => {
     away_team: { id: 2, name: "Bars Kazan", display_name: "Bars Kazan", score: 2 },
   }] });
   assert.equal(event.id, "sportstats-khl-4901");
+  assert.equal(event.providerEventId, "4901");
   assert.equal(event.sport, "Хоккей");
   assert.equal(event.league, "Russia: KHL");
   assert.equal(event.homeName, "Avangard Omsk");
@@ -139,4 +160,23 @@ test("tennis archive score validator retains sets and per-set games", () => {
   assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, "x"], [4, 6]] }), null);
   assert.equal(normalizeTennisArchiveScore({ sets: [2, 1], games: [[6, null], [4, 6]] }), null);
   assert.equal(normalizeTennisArchiveScore(null), null);
+});
+
+
+test("scheduled KHL refresh runs only at the top of each UTC hour", () => {
+  assert.equal(isKhlScheduledRefreshDue("2026-12-09T10:00:00.000Z"), true);
+  assert.equal(isKhlScheduledRefreshDue("2026-12-09T10:30:00.000Z"), false);
+  assert.equal(isKhlScheduledRefreshDue("2026-12-09T11:00:00.000Z"), true);
+  assert.equal(isKhlScheduledRefreshDue(1796812200000), false);
+  assert.equal(isKhlScheduledRefreshDue("not-a-date"), false);
+});
+
+
+test("KHL one-hour throttle applies equally to scheduled and manual refresh attempts", () => {
+  const now = Date.parse("2026-12-10T12:00:00.000Z");
+  assert.equal(shouldRunKhlRefresh(null, now), true);
+  assert.equal(shouldRunKhlRefresh("2026-12-10T11:30:00.000Z", now), false);
+  assert.equal(shouldRunKhlRefresh("2026-12-10T11:00:00.000Z", now), true);
+  assert.equal(shouldRunKhlRefresh("not-a-date", now), true);
+  assert.equal(shouldRunKhlRefresh("2026-12-10T12:01:00.000Z", now), false);
 });

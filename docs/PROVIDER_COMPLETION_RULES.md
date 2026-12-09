@@ -70,7 +70,7 @@ Never infer completion from elapsed time, non-null scores, a closed fixture list
 
 ## Current implementation decision
 
-No production code or provider polling has been changed in this phase. The KHL normalized final enum and Live Tennis full-score shape are now confirmed from provider OpenAPI/reference documentation. Before enabling archive writes, still validate representative real payloads and tennis outcome handling, then add sport-specific score-quality tests.
+No production code or provider polling has been changed in this phase. The KHL normalized final enum and Live Tennis full-score/outcome shape are confirmed from provider OpenAPI/reference documentation. Automated tests require an explicit tennis outcome and label non-standard outcomes. Before enabling archive writes, still validate representative real payloads and review provider retention/training rights. Tennis archive ingestion additionally requires an entitled completed-results source; the current FREE live/upcoming feed is insufficient.
 
 ## Schema verification update — 2026-12-08
 

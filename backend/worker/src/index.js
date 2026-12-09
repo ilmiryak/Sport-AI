@@ -1,3 +1,5 @@
+import { archiveFootballAndHockeyFeed } from "./archive.js";
+
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
@@ -19,10 +21,11 @@ function list(payload) {
 function text(value, fallback = "") {
   return value == null ? fallback : String(value);
 }
-function eventBase({ id, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, source }) {
+function eventBase({ id, providerEventId, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, source }) {
   if (!id || !homeName || !awayName) return null;
   return {
     id: String(id),
+    providerEventId: providerEventId == null ? null : String(providerEventId),
     sport,
     league: text(league, "Турнир не указан"),
     name: `${homeName} — ${awayName}`,
@@ -84,6 +87,7 @@ export function hasValidFinalScore(homeScore, awayScore) {
 export function normalizeFootball(payload) {
   return list(payload).map((m) => eventBase({
     id: `sportapi-football-${m.id}`,
+    providerEventId: m.id,
     sport: SPORTS.football,
     league: m.league_name,
     startTime: m.kickoff_utc || m.datetime || m.date,
@@ -99,6 +103,7 @@ export function normalizeFootball(payload) {
 export function normalizeHockey(payload) {
   return list(payload).map((m) => eventBase({
     id: `sportapi-hockey-${m.id}`,
+    providerEventId: m.id,
     sport: SPORTS.hockey,
     league: m.league?.name || m.league?.slug,
     startTime: m.start,
@@ -121,6 +126,7 @@ export function normalizeKhl(payload) {
     const fallbackId = [startTime, homeName, awayName].map((value) => text(value).trim()).join("|");
     return eventBase({
       id: `sportstats-khl-${providerId ?? fallbackId}`,
+      providerEventId: providerId,
       sport: SPORTS.hockey,
       league: m.league_name || "КХЛ",
       startTime,
@@ -169,6 +175,23 @@ async function providerJson(url, key, headerName) {
   const body = await response.json();
   if (body?.success === false || body?.error) throw new Error(providerErrorMessage(body.error));
   return body;
+}
+
+// Optional, explicitly disabled-by-default durable archive. Uses only results already fetched.
+async function archiveFeedIfEnabled(env, events) {
+  if (env.D1_ARCHIVE_ENABLED !== "true") return;
+  if (!env.DB) {
+    console.error("D1 archive is enabled but DB binding is missing");
+    return;
+  }
+  try {
+    const result = await archiveFootballAndHockeyFeed(env.DB, events);
+    if (result.accepted || result.rejected) {
+      console.log("D1 archive batch", JSON.stringify(result));
+    }
+  } catch (error) {
+    console.error("D1 archive write failed", providerErrorMessage(error));
+  }
 }
 
 async function saveSnapshot(env, sport, events, sources, errors) {
@@ -232,6 +255,7 @@ async function refreshFootball(env) {
     }
   });
   await persistDailySnapshot(env, "football", events, successfulDates, errors);
+  await archiveFeedIfEnabled(env, events);
 }
 
 async function refreshHockey(env) {
@@ -252,17 +276,34 @@ async function refreshHockey(env) {
     }
   });
   await persistDailySnapshot(env, "hockey", events, successfulDates, errors);
+  await archiveFeedIfEnabled(env, events);
+}
+
+export function isKhlScheduledRefreshDue(scheduledTime) {
+  const date = new Date(scheduledTime);
+  return Number.isFinite(date.getTime()) && date.getUTCMinutes() === 0;
+}
+
+// Shared one-hour throttle for scheduled AND manual refreshes; manual requests cannot bypass the Free-plan guard.
+export function shouldRunKhlRefresh(lastAttemptAt, now = Date.now()) {
+  const lastAttempt = Date.parse(String(lastAttemptAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(nowMs)) return true;
+  return nowMs - lastAttempt >= 60 * 60 * 1000;
 }
 
 async function refreshKhl(env) {
-  if (!env.SPORTSTATS_API_KEY) return;
-  const from = utcDate(0);
-  const to = utcDate(7);
-  const url = `https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=${from}&date_to=${to}&future=true&limit=100`;
+  if (!env.SPORTSTATS_API_KEY || !env.SPORT_DATA) return;
   const checkedAt = new Date().toISOString();
   try {
-    const payload = await providerJson(url, `Bearer ${env.SPORTSTATS_API_KEY}`, "Authorization");
-    if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
+    const lastAttemptAt = await env.SPORT_DATA.get("meta:khl:last-attempt-at");
+    if (!shouldRunKhlRefresh(lastAttemptAt, Date.parse(checkedAt))) return;
+    // Record attempts before the provider call, including failed attempts.
+    await env.SPORT_DATA.put("meta:khl:last-attempt-at", checkedAt, { expirationTtl: 7200 });
+    const from = utcDate(0);
+    const to = utcDate(3);
+    const url = "https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=" + from + "&date_to=" + to + "&future=true&limit=100";
+    const payload = await providerJson(url, "Bearer " + env.SPORTSTATS_API_KEY, "Authorization");
     const events = normalizeKhl(payload);
     const meta = payload?.meta || {};
     const snapshot = {
@@ -272,6 +313,7 @@ async function refreshKhl(env) {
       message: null,
     };
     await env.SPORT_DATA.put("events:hockey:khl", JSON.stringify(snapshot), { expirationTtl: 21600 });
+    await archiveFeedIfEnabled(env, events);
     await env.SPORT_DATA.put("events:hockey:khl:status", JSON.stringify({
       ok: true,
       checkedAt,
@@ -409,7 +451,7 @@ export default {
     const tasks = [
       refreshFootball(env),
       refreshHockey(env),
-      refreshKhl(env),
+      ...(isKhlScheduledRefreshDue(controller.scheduledTime) ? [refreshKhl(env)] : []),
       refreshTennis(env, controller.scheduledTime),
     ];
     ctx.waitUntil(Promise.allSettled(tasks));

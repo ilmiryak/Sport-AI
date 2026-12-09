@@ -1,0 +1,72 @@
+name: Run isolated D1 integration smoke test (authenticated)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/worker/src/d1-smoke.js"
+      - "backend/worker/wrangler.d1-smoke.toml"
+      - ".github/workflows/cloudflare-d1-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  d1-integration-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Worker dependencies
+        working-directory: backend/worker
+        run: npm install
+      - name: Validate test token
+        env:
+          D1_TEST_TOKEN: ${{ secrets.D1_TEST_TOKEN }}
+        run: |
+          if [ -z "$D1_TEST_TOKEN" ]; then
+            echo "Missing GitHub Actions secret: D1_TEST_TOKEN"
+            exit 1
+          fi
+          if [ "${#D1_TEST_TOKEN}" -lt 32 ]; then
+            echo "D1_TEST_TOKEN must contain at least 32 characters"
+            exit 1
+          fi
+      - name: Deploy isolated Worker and run insert/read/delete test
+        id: d1-smoke
+        working-directory: backend/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_TEST_TOKEN: ${{ secrets.D1_TEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$D1_TEST_TOKEN" | npx wrangler secret put D1_TEST_TOKEN --config wrangler.d1-smoke.toml
+          DEPLOY_LOG="$(npx wrangler deploy --config wrangler.d1-smoke.toml 2>&1)"
+          printf '%s\n' "$DEPLOY_LOG"
+          WORKER_URL="$(printf '%s\n' "$DEPLOY_LOG" | grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' | tail -n 1 || true)"
+          if [ -z "$WORKER_URL" ]; then
+            echo "Could not determine the deployed workers.dev URL from Wrangler output."
+            exit 1
+          fi
+          curl --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 30 \
+            --fail-with-body --silent --show-error \
+            --request POST "$WORKER_URL/run" \
+            --header "Authorization: Bearer $D1_TEST_TOKEN" \
+            --header "Content-Type: application/json"
+
+      - name: Delete isolated smoke Worker
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request DELETE "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/sport-master-ai-d1-smoke" \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header "Content-Type: application/json"

@@ -1,0 +1,8 @@
+name = "sport-master-ai-d1-smoke"
+main = "src/d1-smoke.js"
+compatibility_date = "2026-12-08"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sport-master-ai-db"
+database_id = "3b91babe-0fd4-45a3-bce6-e4d1aae49138"
