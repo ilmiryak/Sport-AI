@@ -77,6 +77,9 @@ fun SportMasterApp() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val sports = listOf("Футбол", "Теннис", "Хоккей")
+    val allEvents = feed?.events.orEmpty()
+    val upcomingEvents = allEvents.filterNot { MatchStatus.isCompleted(it) }
+    val completedEvents = allEvents.filter { MatchStatus.isCompleted(it) }.sortedByDescending { it.startTime }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -124,7 +127,7 @@ fun SportMasterApp() {
     }
 
     LaunchedEffect(selectedSport, selectedSection, isForeground) {
-        if (selectedSection == "События" && isForeground) {
+        if ((selectedSection == "События" || selectedSection == "Результаты") && isForeground) {
             feed = null
             refreshFeed(force = false)
             while (true) {
@@ -154,11 +157,11 @@ fun SportMasterApp() {
         containerColor = Background,
         bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("События", "Аналитика", "Источники").forEach { section ->
+                listOf("События", "Результаты", "Аналитика", "Источники").forEach { section ->
                     NavigationBarItem(
                         selected = selectedSection == section,
                         onClick = { selectedSection = section },
-                        icon = { Text(when (section) { "События" -> "▦"; "Аналитика" -> "◈"; else -> "⌁" }, fontSize = 20.sp) },
+                        icon = { Text(when (section) { "События" -> "▦"; "Результаты" -> "▣"; "Аналитика" -> "◈"; else -> "⌁" }, fontSize = 20.sp) },
                         label = { Text(section) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent,
                             indicatorColor = Color(0xFF263B32), unselectedTextColor = Muted)
@@ -169,7 +172,7 @@ fun SportMasterApp() {
     ) { padding ->
         Box(
             modifier = Modifier.fillMaxSize().padding(padding)
-                .then(if (selectedSection == "События") Modifier.pullRefresh(pullRefreshState) else Modifier)
+                .then(if (selectedSection == "События" || selectedSection == "Результаты") Modifier.pullRefresh(pullRefreshState) else Modifier)
         ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -210,11 +213,40 @@ fun SportMasterApp() {
                         }
                     }
                 }
-                if (!loading && feed?.events?.isNotEmpty() == true) {
-                    items(feed!!.events, key = { it.id }) { event -> EventCard(event) }
+                if (!loading && upcomingEvents.isNotEmpty()) {
+                    items(upcomingEvents, key = { it.id }) { event -> EventCard(event) }
+                } else if (!loading) {
+                    item { SectionCard("Нет предстоящих матчей", "Сейчас нет событий со статусом ожидания или в эфире. Завершённые матчи находятся во вкладке «Результаты».", "События") }
                 }
                 item {
                     SectionCard("Рынки анализа", "Победа / ничья / поражение • тоталы • форы. Расчёт вероятностей будет добавлен после проверки качества исторических данных.", "Следующий этап")
+                }
+            } else if (selectedSection == "Результаты") {
+                item {
+                    Text("Вид спорта", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sports.forEach { sport ->
+                            FilterChip(selected = selectedSport == sport, onClick = { selectedSport = sport }, label = { Text(sport) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF263B32),
+                                    selectedLabelColor = Accent, labelColor = Muted))
+                        }
+                    }
+                }
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("Завершённые матчи: ${completedEvents.size}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Результаты сохраняются в памяти устройства и используются для исторической аналитики.", color = Muted, fontSize = 12.sp)
+                            Text("Источник: ${feed?.source ?: "Локальная история"}", color = Muted, fontSize = 11.sp)
+                            Text("Обновлено: ${feed?.updatedAt ?: "—"}", color = Muted, fontSize = 11.sp)
+                            feed?.message?.let { Text(it, color = Color(0xFFFFC857), fontSize = 12.sp) }
+                        }
+                    }
+                }
+                if (!loading && completedEvents.isNotEmpty()) {
+                    items(completedEvents, key = { it.id }) { event -> EventCard(event, isResult = true) }
+                } else if (!loading) {
+                    item { SectionCard("Пока нет результатов", "Когда источник подтвердит завершение матча, он автоматически появится здесь. Перенесённые и отменённые встречи не попадут в результаты.", "История матчей") }
                 }
             } else if (selectedSection == "Аналитика") {
                 AnalyticsSection(
@@ -257,7 +289,7 @@ fun SportMasterApp() {
                 Text("Данные предоставляются внешним источником и могут быть неполными. Прогнозы не гарантируют результат.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
-        if (selectedSection == "События") {
+        if (selectedSection == "События" || selectedSection == "Результаты") {
             PullRefreshIndicator(
                 refreshing = refreshing,
                 state = pullRefreshState,
@@ -270,7 +302,7 @@ fun SportMasterApp() {
 }
 
 @Composable
-fun EventCard(event: SportEvent) {
+fun EventCard(event: SportEvent, isResult: Boolean = false) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -286,7 +318,7 @@ fun EventCard(event: SportEvent) {
             } else {
                 Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
             }
-            Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
+            Text("${if (isResult) "Дата матча" else "Начало"}: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
             Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
         }
     }
