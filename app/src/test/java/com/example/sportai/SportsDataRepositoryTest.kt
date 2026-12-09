@@ -28,7 +28,7 @@ class SportsDataRepositoryTest {
         val b = FakeSource("Unavailable", FeedResult(emptyList(), "Unavailable", "—", "Network error"))
         val result = SportsDataRepository(listOf(a, b)).load("Футбол")
         assertEquals(1, result.events.size)
-        assertEquals("Часть источников сообщила о проблемах: 1.", result.message)
+        assertEquals("Unavailable: Network error", result.message)
     }
 
     @Test fun deduplicatesSameMatchWhenTimestampOffsetsDiffer() = runBlocking {
