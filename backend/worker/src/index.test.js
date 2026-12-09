@@ -26,7 +26,7 @@ test("hockey normalizer preserves overtime status and score", () => {
   assert.equal(event.league, "NHL");
 });
 
-test("captured NHL final feed record preserves the original provider ID", () => {
+test("representative NHL final fixture preserves the original provider ID", () => {
   const [event] = normalizeHockey({ data: [{
     id: 3955,
     league: { name: "National Hockey League" },
