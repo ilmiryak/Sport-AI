@@ -49,6 +49,8 @@ test("archive rejects live, unknown, incomplete and malformed football results",
   assert.equal(buildArchiveRecord({ ...football, status: "mystery" }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, homeScore: null }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, startTime: "tomorrow" }, NOW), null);
+  assert.equal(buildArchiveRecord({ ...football, startTime: "2026-02-30T19:00:00Z" }, NOW), null);
+  assert.equal(buildArchiveRecord({ ...football, homeScore: "1.5" }, NOW), null);
   assert.equal(buildArchiveRecord({ ...football, awayName: "" }, NOW), null);
 });
 
