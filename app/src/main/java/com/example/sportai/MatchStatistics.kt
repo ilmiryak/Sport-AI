@@ -23,7 +23,7 @@ object MatchStatistics {
     fun summarize(team: String, events: List<SportEvent>, limit: Int = 10): TeamFormSummary {
         require(limit > 0) { "limit must be positive" }
         val completed = events.asSequence()
-            .filter { isCompleted(it.status) }
+            .filter { MatchStatus.isCompleted(it) }
             .filter { it.homeScore?.toIntOrNull() != null && it.awayScore?.toIntOrNull() != null }
             .filter { it.homeName.equals(team, ignoreCase = true) || it.awayName.equals(team, ignoreCase = true) }
             // Equal tennis scores are ambiguous/incomplete, so remove them before applying the sample limit.
