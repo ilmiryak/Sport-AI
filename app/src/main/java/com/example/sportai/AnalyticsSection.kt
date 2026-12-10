@@ -64,7 +64,7 @@ fun LazyListScope.AnalyticsSection(
             if (oddsEvents.isEmpty()) {
                 "Для выбранного вида спорта пока нет подтверждённых линий BetBoom. Коэффициенты появятся только при совпадении матча с данными букмекера."
             } else {
-                "Ниже показаны реальные рынки и цены BetBoom, полученные через API-Sport.ru."
+                "Ниже показаны данные BetBoom. Перед отображением каждого коэффициента приложение отдельно проверяет срок актуальности и доступность приёма ставок."
             }
         )
     }
@@ -83,8 +83,15 @@ fun LazyListScope.AnalyticsSection(
             ) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    if (activeMarkets.isEmpty()) {
-                        Text("Нет активных рынков: линии приостановлены или недоступны.", color = Color(0xFF9AA6B2), fontSize = 11.sp)
+                    val availabilityMessage = when {
+                        odds == null -> "Не удалось прочитать данные коэффициентов."
+                        !isBetBoomOddsFresh(odds.updatedAt) -> "Коэффициенты устарели — не использовать."
+                        !odds.isBettingActive -> "Приём ставок по этому матчу приостановлен."
+                        activeMarkets.isEmpty() -> "Сейчас нет открытых рынков."
+                        else -> null
+                    }
+                    availabilityMessage?.let {
+                        Text(it, color = Color(0xFFFFC857), fontSize = 11.sp)
                     }
                     activeMarkets.take(4).forEach { market ->
                         Text(market.label, color = Color(0xFF35D07F), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
