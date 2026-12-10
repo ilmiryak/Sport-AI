@@ -328,7 +328,8 @@ fun EventCard(event: SportEvent, isResult: Boolean = false) {
 @Composable
 private fun BetBoomOddsPreview(event: SportEvent) {
     val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
-    val resultMarket = odds?.markets?.firstOrNull {
+    val activeMarkets = odds?.markets?.filterNot { it.suspended }.orEmpty()
+    val resultMarket = activeMarkets.firstOrNull {
         it.key in setOf("match_result", "full_time_result", "result")
     }
     val prices = resultMarket?.selections.orEmpty().mapNotNull { selection ->
@@ -337,8 +338,9 @@ private fun BetBoomOddsPreview(event: SportEvent) {
     if (odds != null && odds.markets.isNotEmpty()) {
         val summary = when {
             !odds.isBettingActive -> "приём ставок приостановлен"
+            activeMarkets.isEmpty() -> "все рынки приостановлены"
             prices.isNotEmpty() -> prices.joinToString(" · ")
-            else -> "доступно рынков: ${odds.markets.size}"
+            else -> "доступно рынков: ${activeMarkets.size}"
         }
         Text("BetBoom: $summary", color = if (odds.isBettingActive) Accent else Color(0xFFFFC857), fontSize = 11.sp)
     }
