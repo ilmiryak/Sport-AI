@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh, isBetBoomSnapshotFresh, shouldRunTennisRefresh } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, getKhlQueryDateRange, KHL_LOOKAHEAD_DAYS, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh, isBetBoomSnapshotFresh, shouldRunTennisRefresh } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -193,6 +193,19 @@ test("scheduled KHL refresh runs only at the top of each UTC hour", () => {
   assert.equal(isKhlScheduledRefreshDue("not-a-date"), false);
 });
 
+
+test("KHL upcoming query covers seven days and handles month and year boundaries", () => {
+  assert.equal(KHL_LOOKAHEAD_DAYS, 7);
+  assert.deepEqual(getKhlQueryDateRange(new Date("2026-12-10T14:00:00.000Z")), {
+    from: "2026-12-10",
+    to: "2026-12-17",
+  });
+  assert.deepEqual(getKhlQueryDateRange(new Date("2026-12-29T23:59:00.000Z")), {
+    from: "2026-12-29",
+    to: "2027-01-05",
+  });
+  assert.throws(() => getKhlQueryDateRange(new Date("invalid")), /invalid_khl_query_date/);
+});
 
 test("KHL one-hour throttle applies equally to scheduled and manual refresh attempts", () => {
   const now = Date.parse("2026-12-10T12:00:00.000Z");
