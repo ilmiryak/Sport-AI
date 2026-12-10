@@ -316,7 +316,6 @@ fun SportMasterApp() {
                         "Ограничения модели"
                     )
                 }
-            }
             } else {
                 item { SettingsSection(autoRefreshEnabled, { autoRefreshEnabled = it }, refreshIntervalSeconds, { refreshIntervalSeconds = it }, showOdds, { showOdds = it }, { coroutineScope.launch { refreshFeed(force = true) } }) }
             }
