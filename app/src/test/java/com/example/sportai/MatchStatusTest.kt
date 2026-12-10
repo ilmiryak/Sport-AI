@@ -21,6 +21,18 @@ class MatchStatusTest {
     }
 
     @Test
+    fun identifiesCancelledAndUnavailableEventsSeparatelyFromCompletedResults() {
+        listOf("Canceled", "Cancelled", "Postponed", "Abandoned", "No Contest", "canceled · weather")
+            .forEach { status ->
+                assertTrue("$status must be hidden from upcoming events", MatchStatus.isUnavailable(status))
+                assertFalse("$status must not become a completed result", MatchStatus.isCompleted("Теннис", status))
+            }
+        listOf("Scheduled", "Live", "In Progress", "Completed").forEach { status ->
+            assertFalse("$status must remain visible in the appropriate feed", MatchStatus.isUnavailable(status))
+        }
+    }
+
+    @Test
     fun rejectsNonFinalAndUnknownStatuses() {
         listOf("Scheduled", "LIVE", "Postponed", "Cancelled", "Suspended", "Abandoned", "Unresolved", "awaiting_result", "unknown", "Not Started")
             .forEach { status ->
