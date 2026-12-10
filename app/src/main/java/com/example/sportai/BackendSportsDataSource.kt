@@ -79,7 +79,8 @@ internal fun parseBackendFeed(
                     awayName = away,
                     homeScore = item.stringValue("homeScore").ifBlank { null },
                     awayScore = item.stringValue("awayScore").ifBlank { null },
-                    source = item.stringValue("source", sourceName)
+                    source = item.stringValue("source", sourceName),
+                    betBoomOddsJson = item.optJSONObject("betBoomOdds")?.toString()
                 )
             }
         }
