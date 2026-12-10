@@ -23,20 +23,35 @@ class BackendSportsDataSource(private val baseUrl: String) : SportsDataSource {
         var connection: HttpURLConnection? = null
         try {
             val endpoint = "${baseUrl.trimEnd('/')}/v1/events?sport=$sportCode"
-            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 12000
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "SPORT-MASTER-AI-Android/1.0")
+            for (attempt in 0..1) {
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 12000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "SPORT-MASTER-AI-Android/1.0")
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code in 502..504 && attempt == 0) {
+                    connection.disconnect()
+                    connection = null
+                    Thread.sleep(500)
+                    continue
+                }
+                if (code !in 200..299) {
+                    val detail = backendHttpErrorDetail(body)
+                    val message = buildString {
+                        append("Сервер данных ответил HTTP $code.")
+                        if (!detail.isNullOrBlank()) append(" Причина: $detail")
+                    }
+                    return@withContext FeedResult(emptyList(), sourceName, "—", message)
+                }
+                return@withContext parseBackendFeed(body, sport, sourceName)
             }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                return@withContext FeedResult(emptyList(), sourceName, "—", "Сервер данных ответил HTTP $code.")
-            }
-            parseBackendFeed(body, sport, sourceName)
+            FeedResult(emptyList(), sourceName, "—", "Сервер данных временно недоступен после повторного запроса.")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -45,6 +60,21 @@ class BackendSportsDataSource(private val baseUrl: String) : SportsDataSource {
             connection?.disconnect()
         }
     }
+}
+
+internal fun backendHttpErrorDetail(payload: String): String? {
+    val trimmed = payload.trim()
+    if (trimmed.isBlank()) return null
+    val jsonDetail = runCatching {
+        val error = JSONObject(trimmed)
+        listOf("message", "detail", "error", "code")
+            .firstNotNullOfOrNull { key -> error.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+    }.getOrNull()
+    val detail = jsonDetail ?: trimmed
+        .replace(Regex("<[^>]*>"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    return detail.take(180).takeIf { it.isNotBlank() }
 }
 
 private fun parseOddsTimestamp(value: String): Long? {
