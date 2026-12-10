@@ -177,6 +177,128 @@ async function providerJson(url, key, headerName) {
   return body;
 }
 
+const BETBOOM_SPORT_SLUGS = {
+  football: "football",
+  tennis: "tennis",
+  hockey: "ice-hockey",
+};
+const BETBOOM_REFRESH_INTERVAL_MS = 2 * 60 * 60 * 1000;
+
+export function shouldRunBetBoomRefresh(lastAttemptAt, now = Date.now()) {
+  const lastAttempt = Date.parse(String(lastAttemptAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(nowMs)) return true;
+  return nowMs - lastAttempt >= BETBOOM_REFRESH_INTERVAL_MS;
+}
+
+function teamNameVariants(team) {
+  if (typeof team === "string") return [team];
+  if (!team || typeof team !== "object") return [];
+  return [
+    team.name,
+    team.fullName,
+    team.translations?.ru,
+    team.translations?.en,
+  ].filter((value) => typeof value === "string" && value.trim());
+}
+
+function normalizedTeamName(value) {
+  return String(value ?? "").normalize("NFKD").toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+export function normalizeBetBoomMatches(payload) {
+  const matches = Array.isArray(payload?.matches) ? payload.matches : [];
+  return matches.map((match) => {
+    const betBoomOdds = match?.oddsBk?.betboom;
+    const startTimestamp = Number(match?.startTimestamp);
+    const homeNames = teamNameVariants(match?.homeTeam);
+    const awayNames = teamNameVariants(match?.awayTeam);
+    if (!betBoomOdds || !Number.isFinite(startTimestamp) || !homeNames.length || !awayNames.length) return null;
+    return {
+      id: text(match.id),
+      startTimestamp,
+      homeNames,
+      awayNames,
+      betBoomOdds,
+    };
+  }).filter((match) => match && match.id);
+}
+
+function namesMatch(event, match) {
+  const eventHome = normalizedTeamName(event.homeName);
+  const eventAway = normalizedTeamName(event.awayName);
+  if (!eventHome || !eventAway) return false;
+  const homeNames = match.homeNames.map(normalizedTeamName);
+  const awayNames = match.awayNames.map(normalizedTeamName);
+  return (homeNames.includes(eventHome) && awayNames.includes(eventAway)) ||
+    (homeNames.includes(eventAway) && awayNames.includes(eventHome));
+}
+
+export function mergeBetBoomOdds(events = [], oddsMatches = []) {
+  return events.map((event) => {
+    const eventTime = Date.parse(String(event.startTime ?? ""));
+    if (!Number.isFinite(eventTime)) return event;
+    const candidates = oddsMatches.filter((match) =>
+      namesMatch(event, match) && Math.abs(match.startTimestamp - eventTime) <= 3 * 60 * 60 * 1000
+    );
+    if (candidates.length !== 1) return event;
+    return { ...event, betBoomOdds: candidates[0].betBoomOdds };
+  });
+}
+
+async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
+  if (!env.APISPORT_API_KEY || !env.SPORT_DATA) return;
+  const checkedAt = new Date(scheduledTime).toISOString();
+  try {
+    const lastAttemptAt = await env.SPORT_DATA.get("meta:betboom:last-attempt-at");
+    if (!shouldRunBetBoomRefresh(lastAttemptAt, Date.parse(checkedAt))) return;
+    await env.SPORT_DATA.put("meta:betboom:last-attempt-at", checkedAt, { expirationTtl: 10800 });
+    const dateFrom = moscowDate(0);
+    const dateTo = moscowDate(1);
+    const results = await Promise.allSettled(Object.entries(BETBOOM_SPORT_SLUGS).map(async ([sport, slug]) => {
+      const params = new URLSearchParams({
+        date_from: dateFrom,
+        date_to: dateTo,
+        with_bk_odds: "true",
+        bookmaker_ids: "betboom",
+        view: "odds",
+        exclude_amateur: "true",
+        tz: "Europe/Moscow",
+      });
+      const payload = await providerJson(
+        `https://api.api-sport.ru/v2/${slug}/matches?${params.toString()}`,
+        env.APISPORT_API_KEY,
+        "Authorization"
+      );
+      const matches = normalizeBetBoomMatches(payload);
+      await env.SPORT_DATA.put(`odds:${sport}`, JSON.stringify({
+        matches,
+        source: "API-Sport.ru · BetBoom",
+        updatedAt: checkedAt,
+        message: null,
+      }), { expirationTtl: 21600 });
+      return { sport, count: matches.length };
+    }));
+    const failures = results.filter((result) => result.status === "rejected")
+      .map((result) => providerErrorMessage(result.reason));
+    await env.SPORT_DATA.put("meta:betboom:last-status", JSON.stringify({
+      ok: failures.length === 0,
+      checkedAt,
+      updated: results.filter((result) => result.status === "fulfilled").map((result) => result.value),
+      errors: failures,
+    }), { expirationTtl: 21600 });
+  } catch (error) {
+    await env.SPORT_DATA.put("meta:betboom:last-status", JSON.stringify({
+      ok: false,
+      checkedAt,
+      errors: [providerErrorMessage(error)],
+    }), { expirationTtl: 21600 });
+  }
+}
+
+
 // Optional, explicitly disabled-by-default durable archive. Uses only results already fetched.
 async function archiveFeedIfEnabled(env, events) {
   if (env.D1_ARCHIVE_ENABLED !== "true") return;
@@ -235,6 +357,17 @@ async function persistDailySnapshot(env, sport, freshEvents, successfulDates, er
 function utcDate(offsetDays = 0) {
   const date = new Date(Date.now() + offsetDays * 86400000);
   return date.toISOString().slice(0, 10);
+}
+
+function moscowDate(offsetDays = 0) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(Date.now() + offsetDays * 86400000));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 async function refreshFootball(env) {
@@ -380,13 +513,14 @@ export default {
         refreshHockey(env),
         refreshKhl(env),
         refreshTennis(env, Date.now()),
+        refreshBetBoomOdds(env, Date.now()),
       ];
       ctx.waitUntil(Promise.allSettled(tasks));
       return json({ status: "refresh_started", message: "Обновление данных запущено." }, 202);
     }
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
     if (url.pathname === "/health") {
-      return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA) });
+      return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA), betBoomConfigured: Boolean(env.APISPORT_API_KEY) });
     }
     if (url.pathname === "/v1/events") {
       const sport = url.searchParams.get("sport");
@@ -442,6 +576,17 @@ export default {
         snapshot = await env.SPORT_DATA.get(`events:${sport}`, "json");
       }
       if (!snapshot) return json({ events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." }, 200);
+      if (snapshot?.events?.length) {
+        const oddsSnapshot = await env.SPORT_DATA.get(`odds:${sport}`, "json");
+        if (oddsSnapshot?.matches?.length) {
+          snapshot = {
+            ...snapshot,
+            events: mergeBetBoomOdds(snapshot.events, oddsSnapshot.matches),
+            oddsSource: oddsSnapshot.source || "API-Sport.ru · BetBoom",
+            oddsUpdatedAt: oddsSnapshot.updatedAt || null,
+          };
+        }
+      }
       return json(snapshot, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
     }
     return json({ error: "not_found" }, 404);
@@ -453,6 +598,7 @@ export default {
       refreshHockey(env),
       ...(isKhlScheduledRefreshDue(controller.scheduledTime) ? [refreshKhl(env)] : []),
       refreshTennis(env, controller.scheduledTime),
+      ...(new Date(controller.scheduledTime).getUTCMinutes() === 0 ? [refreshBetBoomOdds(env, controller.scheduledTime)] : []),
     ];
     ctx.waitUntil(Promise.allSettled(tasks));
   },
