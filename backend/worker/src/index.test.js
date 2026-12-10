@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, getKhlQueryDateRange, KHL_LOOKAHEAD_DAYS, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh, isBetBoomSnapshotFresh, shouldRunTennisRefresh } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, getKhlQueryDateRange, KHL_LOOKAHEAD_DAYS, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh, isBetBoomSnapshotFresh, hasBetBoomOddsSnapshot, shouldRunTennisRefresh } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -268,13 +268,17 @@ test("BetBoom odds attach only to an exact team pair and a nearby start time", (
   assert.equal(reversed[0].betBoomOdds, undefined);
 });
 
-test("stale BetBoom odds snapshots are not eligible for display", () => {
+test("stale BetBoom odds remain displayable and freshness is only a warning", () => {
   const now = Date.parse("2026-12-10T12:00:00Z");
+  const staleSnapshot = { updatedAt: "2026-12-10T08:00:00Z", matches: [{ id: "501" }] };
   assert.equal(isBetBoomSnapshotFresh("2026-12-10T10:00:00Z", now), true);
-  assert.equal(isBetBoomSnapshotFresh("2026-12-10T08:59:59Z", now), false);
+  assert.equal(isBetBoomSnapshotFresh(staleSnapshot.updatedAt, now), false);
   assert.equal(isBetBoomSnapshotFresh("2026-12-10T12:01:00Z", now), false);
   assert.equal(isBetBoomSnapshotFresh("not-a-date", now), false);
   assert.equal(isBetBoomSnapshotFresh(null, now), false);
+  assert.equal(hasBetBoomOddsSnapshot(staleSnapshot), true);
+  assert.equal(hasBetBoomOddsSnapshot({ matches: [] }), false);
+  assert.equal(hasBetBoomOddsSnapshot(null), false);
 });
 
 test("BetBoom refresh throttle respects the two-hour interval", () => {
