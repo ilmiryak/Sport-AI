@@ -22,3 +22,6 @@ enabled = true
 
 [triggers]
 crons = ["*/30 * * * *"]
+
+# Required by Wrangler v4 for the Preview deployment command.
+[previews]
