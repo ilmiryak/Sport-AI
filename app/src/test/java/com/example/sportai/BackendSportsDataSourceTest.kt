@@ -56,6 +56,7 @@ class BackendSportsDataSourceTest {
                     },
                     "total_goals": {
                       "name": {"ru": "Тотал"},
+                      "status": "suspended",
                       "hasArgument": true,
                       "stakes": {
                         "over": {
@@ -76,6 +77,12 @@ class BackendSportsDataSourceTest {
         assertEquals("Исход матча", odds?.markets?.first()?.label)
         assertEquals(1.85, odds?.markets?.first()?.selections?.first()?.factor ?: 0.0, 0.001)
         assertEquals(2.5, odds?.markets?.last()?.selections?.first()?.lines?.first()?.argument ?: 0.0, 0.001)
+        assertEquals(true, odds?.markets?.firstOrNull { it.key == "total_goals" }?.suspended)
+
+        val closed = parseBetBoomOdds(
+            """{"isBettingActive":false,"markets":{"match_result":{"status":"open","stakes":{},"stakeKeys":[]}}}"""
+        )
+        assertEquals(false, closed?.isBettingActive)
     }
 
     @Test fun missingScoresRemainNullAndIncompleteRowsAreIgnored() {
