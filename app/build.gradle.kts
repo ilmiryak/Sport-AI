@@ -14,7 +14,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "SPORTS_BACKEND_URL", "\\"$backendUrl\\"")
+        buildConfigField("String", "SPORTS_BACKEND_URL", "\"$backendUrl\"")
     }
 
     buildTypes {
