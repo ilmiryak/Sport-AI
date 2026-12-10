@@ -217,6 +217,12 @@ test("BetBoom odds attach only to an exact team pair and a nearby start time", (
   assert.equal(merged[0].betBoomOdds.isBettingActive, true);
   assert.equal(merged[1].betBoomOdds, undefined);
   assert.equal(merged[2].betBoomOdds, undefined);
+
+  // Same competitors in reversed order must not receive side-specific odds.
+  const reversed = mergeBetBoomOdds([
+    { id: "d", homeName: "Leeds", awayName: "Arsenal", startTime: "2026-12-10T18:00:00Z" },
+  ], odds);
+  assert.equal(reversed[0].betBoomOdds, undefined);
 });
 
 test("BetBoom refresh throttle respects the two-hour interval", () => {
