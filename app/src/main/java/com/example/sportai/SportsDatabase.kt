@@ -69,6 +69,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                 CREATE TABLE bets (
                     id TEXT PRIMARY KEY NOT NULL,
                     event_id TEXT NOT NULL,
+                    event_start_time TEXT NOT NULL,
                     sport TEXT NOT NULL,
                     league TEXT NOT NULL,
                     home_name TEXT NOT NULL,
