@@ -364,13 +364,13 @@ fun EventCard(event: SportEvent, isResult: Boolean = false, onClick: () -> Unit 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (event.sport == "Теннис") {
                         Text(
-                            if (hasScore) "$" + homeScore + " : " + awayScore else if (scheduled) "— : —" else "0 : 0",
+                            if (hasScore) homeScore + " : " + awayScore else if (scheduled) "— : —" else "0 : 0",
                             color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                         )
                         Text("СЕТЫ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     } else {
                         Text(
-                            if (hasScore) "$" + homeScore + " : " + awayScore else if (scheduled) "Матч ещё не начался" else "0 : 0",
+                            if (hasScore) homeScore + " : " + awayScore else if (scheduled) "Матч ещё не начался" else "0 : 0",
                             color = Accent, fontSize = if (hasScore || !scheduled) 20.sp else 10.sp, fontWeight = FontWeight.Bold
                         )
                     }
