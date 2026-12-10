@@ -65,6 +65,7 @@ fun SportMasterApp() {
     var betEntryEvent by remember { mutableStateOf<SportEvent?>(null) }
     var journalBets by remember { mutableStateOf(emptyList<BetRecord>()) }
     var journalRevision by remember { mutableIntStateOf(0) }
+    var selectedEventOddsHistory by remember { mutableStateOf(emptyList<OddsSnapshot>()) }
     var feed by remember { mutableStateOf<FeedResult?>(null) }
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -103,6 +104,13 @@ fun SportMasterApp() {
         preferences.edit().putBoolean("auto_refresh", autoRefreshEnabled)
             .putInt("refresh_interval_seconds", refreshIntervalSeconds)
             .putBoolean("show_odds", showOdds).apply()
+    }
+
+    LaunchedEffect(selectedEvent?.id) {
+        val eventId = selectedEvent?.id
+        selectedEventOddsHistory = if (eventId == null) emptyList() else withContext(Dispatchers.IO) {
+            runCatching { database.getOddsSnapshots(eventId, 10) }.getOrDefault(emptyList())
+        }
     }
 
     LaunchedEffect(selectedSection, journalRevision) {
@@ -402,6 +410,7 @@ fun SportMasterApp() {
                         }
                         Divider(color = Muted.copy(alpha = 0.25f))
                         if (showOdds) BetBoomOddsBlock(event, compact = false)
+                        OddsHistoryBlock(selectedEventOddsHistory)
                         Button(
                             onClick = {
                                 betEntryEvent = event
