@@ -71,43 +71,7 @@ fun LazyListScope.AnalyticsSection(
 
     if (oddsEvents.isNotEmpty()) {
         items(oddsEvents, key = { "betboom-${it.id}" }) { event ->
-            val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
-            val activeMarkets = odds
-                ?.takeIf { it.isBettingActive && isBetBoomOddsFresh(it.updatedAt) }
-                ?.markets
-                ?.filterNot { it.suspended }
-                .orEmpty()
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    val availabilityMessage = when {
-                        odds == null -> "Не удалось прочитать данные коэффициентов."
-                        !isBetBoomOddsFresh(odds.updatedAt) -> "Коэффициенты устарели — не использовать."
-                        !odds.isBettingActive -> "Приём ставок по этому матчу приостановлен."
-                        activeMarkets.isEmpty() -> "Сейчас нет открытых рынков."
-                        else -> null
-                    }
-                    availabilityMessage?.let {
-                        Text(it, color = Color(0xFFFFC857), fontSize = 11.sp)
-                    }
-                    activeMarkets.take(4).forEach { market ->
-                        Text(market.label, color = Color(0xFF35D07F), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        market.selections.take(4).forEach { selection ->
-                            val price = when {
-                                selection.factor != null -> formatOdds(selection.factor)
-                                selection.lines.isNotEmpty() -> selection.lines.take(4).joinToString(" · ") {
-                                    "${formatOdds(it.argument)}: ${formatOdds(it.factor)}"
-                                }
-                                else -> "—"
-                            }
-                            Text("${selection.label}: $price", color = Color(0xFF9AA6B2), fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
+            BetBoomOddsBlock(event, compact = false)
         }
     }
 
