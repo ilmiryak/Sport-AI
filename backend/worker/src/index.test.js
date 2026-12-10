@@ -201,6 +201,14 @@ test("BetBoom normalizer reads only matches with bookmaker odds", () => {
   assert.equal(match.betBoomOdds.isBettingActive, true);
 });
 
+test("BetBoom normalizer rejects malformed provider payloads", () => {
+  assert.throws(
+    () => normalizeBetBoomMatches({ error: "temporary provider error" }),
+    /matches is not an array/
+  );
+  assert.deepEqual(normalizeBetBoomMatches({ matches: [] }), []);
+});
+
 test("BetBoom odds attach only to an exact team pair and a nearby start time", () => {
   const odds = normalizeBetBoomMatches({ matches: [{
     id: 501,
