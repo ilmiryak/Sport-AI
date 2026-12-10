@@ -348,7 +348,7 @@ private fun BetBoomOddsPreview(event: SportEvent) {
             prices.isNotEmpty() -> prices.joinToString(" · ")
             else -> "доступно рынков: ${activeMarkets.size}"
         }
-        Text("BetBoom: $summary", color = if (odds.isBettingActive) Accent else Color(0xFFFFC857), fontSize = 11.sp)
+        Text("BetBoom: $summary", color = if (oddsFresh && odds.isBettingActive && activeMarkets.isNotEmpty()) Accent else Color(0xFFFFC857), fontSize = 11.sp)
     }
 }
 
