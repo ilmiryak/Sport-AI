@@ -24,7 +24,8 @@ data class SportEvent(
     val homeScore: String?,
     val awayScore: String?,
     val source: String,
-    val betBoomOddsJson: String? = null
+    val betBoomOddsJson: String? = null,
+    val tennisGamesScore: String? = null
 )
 
 data class FeedResult(
