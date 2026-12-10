@@ -31,6 +31,8 @@ object MatchPredictionCalculator {
     private const val SAMPLE_LIMIT = 10
     private const val MAX_GOALS_BUCKET = 20
 
+    private data class TeamMatch(val time: Instant, val scored: Int, val conceded: Int)
+
     private data class TeamProfile(
         val sampleSize: Int,
         val averageScored: Double,
@@ -126,16 +128,16 @@ object MatchPredictionCalculator {
                 val homeScore = event.homeScore!!.toInt()
                 val awayScore = event.awayScore!!.toInt()
                 if (homeScore < 0 || awayScore < 0) return@mapNotNull null
-                if (isHome) homeScore to awayScore else awayScore to homeScore
+                if (isHome) TeamMatch(time, homeScore, awayScore) else TeamMatch(time, awayScore, homeScore)
             }
-            .sortedByDescending { it.first }
+            .sortedByDescending { it.time }
             .take(SAMPLE_LIMIT)
             .toList()
         if (matches.isEmpty()) return TeamProfile(0, 0.0, 0.0)
         return TeamProfile(
             sampleSize = matches.size,
-            averageScored = matches.map { it.first }.average(),
-            averageConceded = matches.map { it.second }.average()
+            averageScored = matches.map { it.scored }.average(),
+            averageConceded = matches.map { it.conceded }.average()
         )
     }
 
