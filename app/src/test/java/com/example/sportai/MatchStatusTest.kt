@@ -67,4 +67,27 @@ class MatchStatusTest {
                 assertFalse("$status must not be a result", MatchStatus.isCompleted("Теннис", status))
             }
     }
+    @Test
+    fun recognizesKhlOvertimeAndShootoutAsLiveNotCompleted() {
+        val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+        fun event(status: String) = SportEvent(
+            id = "khl-live",
+            sport = "Хоккей",
+            league = "КХЛ",
+            name = "Home — Away",
+            startTime = "2026-12-10T01:00:00Z",
+            status = status,
+            homeName = "Home",
+            awayName = "Away",
+            homeScore = "2",
+            awayScore = "2",
+            source = "SportStatsAPI"
+        )
+
+        listOf("Over Time", "Overtime", "Shootout", "Penalty Shootout").forEach { status ->
+            assertTrue("$status should be recognized as stale in-progress", MatchStatus.isStaleInProgress(event(status), now))
+            assertFalse("$status must not be treated as a final result", MatchStatus.isCompleted("Хоккей", status))
+        }
+    }
+
 }
