@@ -338,36 +338,61 @@ fun SportMasterApp() {
 
 @Composable
 fun EventCard(event: SportEvent, isResult: Boolean = false, onClick: () -> Unit = {}) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(event.league, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(event.status, color = Muted, fontSize = 11.sp)
+    val scheduled = event.status.contains("scheduled", true) ||
+        event.status.contains("not started", true) ||
+        event.status.contains("предстоящ", true) ||
+        event.status.contains("ожидан", true)
+    val home = event.homeName.ifBlank { event.name }.ifBlank { "Хозяева" }
+    val away = event.awayName.ifBlank { "Гости" }
+    val hasScore = !event.homeScore.isNullOrBlank() || !event.awayScore.isNullOrBlank()
+    val homeScore = event.homeScore?.takeIf { it.isNotBlank() } ?: "0"
+    val awayScore = event.awayScore?.takeIf { it.isNotBlank() } ?: "0"
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(event.league, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(event.status, color = Muted, fontSize = 10.sp)
             }
-            if (event.homeName.isNotBlank() || event.awayName.isNotBlank()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    val scoreText = if (event.sport == "Теннис") {
-                        buildString {
-                            val sets = listOfNotNull(event.homeScore, event.awayScore).joinToString(":")
-                            if (sets.isNotBlank()) append("Сеты $sets")
-                            event.tennisGamesScore?.takeIf { it.isNotBlank() }?.let {
-                                if (isNotEmpty()) append(" · ")
-                                append(it)
-                            }
-                            if (isEmpty()) append("Счёт пока недоступен")
-                        }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(home, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f), maxLines = 2)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (event.sport == "Теннис") {
+                        Text(
+                            if (hasScore) "$" + homeScore + " : " + awayScore else if (scheduled) "— : —" else "0 : 0",
+                            color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                        )
+                        Text("СЕТЫ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     } else {
-                        listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }
+                        Text(
+                            if (hasScore) "$" + homeScore + " : " + awayScore else if (scheduled) "Матч ещё не начался" else "0 : 0",
+                            color = Accent, fontSize = if (hasScore || !scheduled) 20.sp else 10.sp, fontWeight = FontWeight.Bold
+                        )
                     }
-                    Text(scoreText, color = Accent, fontWeight = FontWeight.Bold)
-                    Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
-            } else {
-                Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(away, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f), maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
-            Text("${if (isResult) "Дата матча" else "Начало"}: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
-            Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
+            if (event.sport == "Теннис") {
+                Surface(
+                    color = Color(0xFF151C23),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: if (scheduled) "Матч ещё не начался" else "0 : 0",
+                        color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
+            Text((if (isResult) "Дата матча" else "Начало") + ": " + EventDateFormatter.format(event.startTime),
+                color = Muted, fontSize = 10.sp)
             BetBoomOddsBlock(event, compact = true)
         }
     }
