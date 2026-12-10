@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
