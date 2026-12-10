@@ -88,14 +88,14 @@ fun LazyListScope.AnalyticsSection(
         )
     }
 
-    if (predictionEvents.isEmpty()) {
+    if (selectedSport != "Теннис" && predictionEvents.isEmpty()) {
         item {
             AnalyticsInfoCard(
                 "Нет предстоящих матчей для оценки",
                 "Оценка появится, когда в сохранённых данных будут предстоящие матчи."
             )
         }
-    } else {
+    } else if (predictionEvents.isNotEmpty()) {
         items(predictionEvents, key = { "prediction-" + it.id }) { event ->
             val assessment = remember(event, sportEvents) {
                 MatchPredictionCalculator.predict(event, sportEvents)
