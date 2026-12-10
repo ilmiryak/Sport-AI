@@ -31,6 +31,15 @@ class SportsDataRepositoryTest {
         assertEquals("Unavailable: Network error", result.message)
     }
 
+    @Test fun keepsSuccessfulProviderTimestampWhenBackendFails() = runBlocking {
+        val espn = FakeSource("ESPN", FeedResult(listOf(event("1", "2026-12-10")), "ESPN", "2026-12-10T12:00:00Z"))
+        val backend = FakeSource("Backend", FeedResult(emptyList(), "Backend", "—", "HTTP 503"))
+        val result = SportsDataRepository(listOf(espn, backend)).load("Футбол")
+        assertEquals("2026-12-10T12:00:00Z", result.updatedAt)
+        assertEquals(1, result.events.size)
+        assertEquals("Backend: HTTP 503", result.message)
+    }
+
     @Test fun deduplicatesSameMatchWhenTimestampOffsetsDiffer() = runBlocking {
         val firstEvent = event("espn-1", "2026-12-10T18:00:00Z")
         val secondEvent = event("backend-2", "2026-12-10T20:00:00+02:00")
