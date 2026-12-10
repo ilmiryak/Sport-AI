@@ -232,6 +232,11 @@ export function isBetBoomSnapshotFresh(updatedAt, now = Date.now()) {
   return age >= 0 && age <= BETBOOM_MAX_AGE_MS;
 }
 
+// Saved odds remain displayable after becoming stale; freshness is a warning, not a filter.
+export function hasBetBoomOddsSnapshot(snapshot) {
+  return Array.isArray(snapshot?.matches) && snapshot.matches.length > 0;
+}
+
 function teamNameVariants(team) {
   if (typeof team === "string") return [team];
   if (!team || typeof team !== "object") return [];
@@ -323,7 +328,7 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
         source: "API-Sport.ru · BetBoom",
         updatedAt: checkedAt,
         message: null,
-      }), { expirationTtl: 21600 });
+      }), { expirationTtl: 2592000 });
       return { sport, count: matches.length };
     }));
     const failures = results.filter((result) => result.status === "rejected")
@@ -712,7 +717,7 @@ export default {
       if (!snapshot) return json({ events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." }, 200);
       if (snapshot?.events?.length) {
         const oddsSnapshot = await env.SPORT_DATA.get(`odds:${sport}`, "json");
-        if (oddsSnapshot?.matches?.length && isBetBoomSnapshotFresh(oddsSnapshot.updatedAt)) {
+        if (hasBetBoomOddsSnapshot(oddsSnapshot)) {
           snapshot = {
             ...snapshot,
             events: mergeBetBoomOdds(snapshot.events, oddsSnapshot.matches),
