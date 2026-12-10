@@ -203,6 +203,16 @@ export function shouldRunBetBoomRefresh(lastAttemptAt, now = Date.now()) {
   return nowMs - lastAttempt >= BETBOOM_REFRESH_INTERVAL_MS;
 }
 
+const BETBOOM_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+
+export function isBetBoomSnapshotFresh(updatedAt, now = Date.now()) {
+  const updated = Date.parse(String(updatedAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(updated) || !Number.isFinite(nowMs)) return false;
+  const age = nowMs - updated;
+  return age >= 0 && age <= BETBOOM_MAX_AGE_MS;
+}
+
 function teamNameVariants(team) {
   if (typeof team === "string") return [team];
   if (!team || typeof team !== "object") return [];
@@ -637,12 +647,12 @@ export default {
       if (!snapshot) return json({ events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." }, 200);
       if (snapshot?.events?.length) {
         const oddsSnapshot = await env.SPORT_DATA.get(`odds:${sport}`, "json");
-        if (oddsSnapshot?.matches?.length) {
+        if (oddsSnapshot?.matches?.length && isBetBoomSnapshotFresh(oddsSnapshot.updatedAt)) {
           snapshot = {
             ...snapshot,
             events: mergeBetBoomOdds(snapshot.events, oddsSnapshot.matches),
             oddsSource: oddsSnapshot.source || "API-Sport.ru · BetBoom",
-            oddsUpdatedAt: oddsSnapshot.updatedAt || null,
+            oddsUpdatedAt: oddsSnapshot.updatedAt,
           };
         }
       }
