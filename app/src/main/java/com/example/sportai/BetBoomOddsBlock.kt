@@ -23,7 +23,7 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
     if (odds == null || odds.markets.isEmpty()) return
 
     val fresh = isBetBoomOddsFresh(odds.updatedAt)
-    val activeMarkets = odds.markets.filterNot { it.suspended }
+    // Keep saved prices visible even when the line is stale or closed.
     val visibleMarkets = if (compact) 2 else 4
     val visibleSelections = if (compact) 3 else 5
 
@@ -39,12 +39,19 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
         ) {
             Text("BETBOOM · КОЭФФИЦИЕНТЫ", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Вероятности рассчитаны по линии букмекера, это не независимый прогноз модели.", color = Color(0xFF9AA6B2), fontSize = 10.sp)
-            when {
-                !fresh -> Text("Линия устарела — коэффициенты скрыты", color = Color(0xFFFFC857), fontSize = 11.sp)
-                !odds.isBettingActive -> Text("Приём ставок приостановлен", color = Color(0xFFFFC857), fontSize = 11.sp)
-                activeMarkets.isEmpty() -> Text("Нет открытых рынков", color = Color(0xFFFFC857), fontSize = 11.sp)
-                else -> {
-                    activeMarkets.take(visibleMarkets).forEach { market ->
+            if (!fresh) {
+                Text(
+                    "Линия устарела" + formatOddsAge(odds.updatedAt) + ". Значения могут отличаться от текущих.",
+                    color = Color(0xFFFFC857),
+                    fontSize = 11.sp
+                )
+            } else if (!odds.isBettingActive) {
+                Text("Приём ставок приостановлен. Показаны последние сохранённые значения.", color = Color(0xFFFFC857), fontSize = 11.sp)
+            }
+            if (odds.markets.isEmpty()) {
+                Text("В сохранённой линии нет рынков.", color = Color(0xFFFFC857), fontSize = 11.sp)
+            } else {
+                    odds.markets.take(visibleMarkets).forEach { market ->
                         val probabilities = remember(market) { MarketProbabilityCalculator.calculate(market) }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(market.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -101,8 +108,19 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
                             }
                         }
                     }
-                }
             }
         }
+    }
+}
+
+private fun formatOddsAge(updatedAt: Long?): String {
+    if (updatedAt == null) return " (время обновления неизвестно)"
+    val ageMillis = System.currentTimeMillis() - updatedAt
+    if (ageMillis < 0) return " (время обновления указано некорректно)"
+    val minutes = ageMillis / 60_000
+    return when {
+        minutes < 60 -> " (" + minutes + " мин. назад)"
+        minutes < 24 * 60 -> " (" + (minutes / 60) + " ч. назад)"
+        else -> " (" + (minutes / (24 * 60)) + " дн. назад)"
     }
 }
