@@ -54,6 +54,14 @@ data class BetBoomOdds(
     val markets: List<BetBoomOddsMarket>
 )
 
+private const val BETBOOM_MAX_AGE_MS = 3 * 60 * 60 * 1000L
+
+fun isBetBoomOddsFresh(updatedAt: Long?, now: Long = System.currentTimeMillis()): Boolean {
+    if (updatedAt == null) return false
+    val age = now - updatedAt
+    return age in 0..BETBOOM_MAX_AGE_MS
+}
+
 fun parseBetBoomOdds(raw: String?): BetBoomOdds? = runCatching {
     if (raw.isNullOrBlank()) return@runCatching null
     val root = JSONObject(raw)
