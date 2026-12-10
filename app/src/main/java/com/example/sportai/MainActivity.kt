@@ -312,7 +312,20 @@ fun EventCard(event: SportEvent, isResult: Boolean = false) {
             if (event.homeName.isNotBlank() || event.awayName.isNotBlank()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text((if (event.sport == "Теннис") "Сеты " else "") + listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }, color = Accent, fontWeight = FontWeight.Bold)
+                    val scoreText = if (event.sport == "Теннис") {
+                        buildString {
+                            val sets = listOfNotNull(event.homeScore, event.awayScore).joinToString(":")
+                            if (sets.isNotBlank()) append("Сеты $sets")
+                            event.tennisGamesScore?.takeIf { it.isNotBlank() }?.let {
+                                if (isNotEmpty()) append(" · ")
+                                append(it)
+                            }
+                            if (isEmpty()) append("Счёт пока недоступен")
+                        }
+                    } else {
+                        listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }
+                    }
+                    Text(scoreText, color = Accent, fontWeight = FontWeight.Bold)
                     Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
             } else {
