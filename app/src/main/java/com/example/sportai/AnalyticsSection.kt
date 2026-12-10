@@ -72,13 +72,17 @@ fun LazyListScope.AnalyticsSection(
     if (oddsEvents.isNotEmpty()) {
         items(oddsEvents, key = { "betboom-${it.id}" }) { event ->
             val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
+            val activeMarkets = odds?.markets?.filterNot { it.suspended }.orEmpty()
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    odds?.markets?.take(4)?.forEach { market ->
+                    if (activeMarkets.isEmpty()) {
+                        Text("Нет активных рынков: линии приостановлены или недоступны.", color = Color(0xFF9AA6B2), fontSize = 11.sp)
+                    }
+                    activeMarkets.take(4).forEach { market ->
                         Text(market.label, color = Color(0xFF35D07F), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         market.selections.take(4).forEach { selection ->
                             val price = when {
