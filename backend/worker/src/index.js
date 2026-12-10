@@ -63,6 +63,15 @@ export function isFinalTennisStatus(status) {
   return String(status ?? "").trim().toLowerCase() === "completed";
 }
 
+const TENNIS_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+
+export function shouldRunTennisRefresh(lastAttemptAt, now = Date.now()) {
+  const lastAttempt = Date.parse(String(lastAttemptAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(nowMs)) return true;
+  return nowMs - lastAttempt >= TENNIS_REFRESH_INTERVAL_MS;
+}
+
 // Validate the documented Live Tennis archive score shape without flattening sets/games.
 export function normalizeTennisArchiveScore(score) {
   const validCount = (value) => value !== null && value !== undefined && String(value).trim() !== "" && Number.isInteger(Number(value)) && Number(value) >= 0;
@@ -519,6 +528,14 @@ async function refreshTennis(env, scheduledTime) {
     console.error("Tennis refresh skipped: LIVETENNISAPI_KEY is not configured");
     return;
   }
+
+  // One shared throttle protects the free-plan quota from repeated manual refreshes.
+  const lastAttemptAt = await env.SPORT_DATA.get("meta:tennis:last-attempt-at");
+  if (!shouldRunTennisRefresh(lastAttemptAt, Date.parse(checkedAt))) {
+    console.log("Tennis refresh skipped: minimum interval has not elapsed");
+    return;
+  }
+  await env.SPORT_DATA.put("meta:tennis:last-attempt-at", checkedAt, { expirationTtl: 7200 });
 
   const url = `https://api.livetennisapi.com/api/public/v1/matches?status=${status}&limit=200`;
   try {
