@@ -34,6 +34,50 @@ class BackendSportsDataSourceTest {
         assertNull(result.message)
     }
 
+    @Test fun parsesBetBoomOddsAndArgumentLines() {
+        val payload = """
+            {
+              "events": [{
+                "id": "match-1",
+                "homeName": "Arsenal",
+                "awayName": "Leeds",
+                "betBoomOdds": {
+                  "updatedAt": 1796925600000,
+                  "isBettingActive": true,
+                  "markets": {
+                    "match_result": {
+                      "name": {"ru": "Исход матча"},
+                      "status": "open",
+                      "stakes": {
+                        "home_win": {"name": {"ru": "П1"}, "factor": 1.85},
+                        "draw": {"name": {"ru": "Ничья"}, "factor": 3.40}
+                      },
+                      "stakeKeys": ["home_win", "draw"]
+                    },
+                    "total_goals": {
+                      "name": {"ru": "Тотал"},
+                      "hasArgument": true,
+                      "stakes": {
+                        "over": {
+                          "name": {"ru": "Больше"},
+                          "lines": [{"argument": 2.5, "factor": 1.95}]
+                        }
+                      },
+                      "stakeKeys": ["over"]
+                    }
+                  }
+                }
+              }]
+            }
+        """.trimIndent()
+        val event = parseBackendFeed(payload, "Футбол").events.single()
+        val odds = parseBetBoomOdds(event.betBoomOddsJson)
+        assertEquals(true, odds?.isBettingActive)
+        assertEquals("Исход матча", odds?.markets?.first()?.label)
+        assertEquals(1.85, odds?.markets?.first()?.selections?.first()?.factor ?: 0.0, 0.001)
+        assertEquals(2.5, odds?.markets?.last()?.selections?.first()?.lines?.first()?.argument ?: 0.0, 0.001)
+    }
+
     @Test fun missingScoresRemainNullAndIncompleteRowsAreIgnored() {
         val payload = """
             {"events":[
