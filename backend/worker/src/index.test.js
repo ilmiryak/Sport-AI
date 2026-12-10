@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -179,4 +179,50 @@ test("KHL one-hour throttle applies equally to scheduled and manual refresh atte
   assert.equal(shouldRunKhlRefresh("2026-12-10T11:00:00.000Z", now), true);
   assert.equal(shouldRunKhlRefresh("not-a-date", now), true);
   assert.equal(shouldRunKhlRefresh("2026-12-10T12:01:00.000Z", now), false);
+});
+
+test("BetBoom normalizer reads only matches with bookmaker odds", () => {
+  const [match] = normalizeBetBoomMatches({ matches: [{
+    id: 501,
+    startTimestamp: Date.parse("2026-12-10T18:00:00Z"),
+    homeTeam: { name: "Arsenal" },
+    awayTeam: { name: "Leeds" },
+    oddsBk: { betboom: { isBettingActive: true, markets: { match_result: {} } } },
+  }, {
+    id: 502,
+    startTimestamp: Date.parse("2026-12-10T19:00:00Z"),
+    homeTeam: { name: "Team A" },
+    awayTeam: { name: "Team B" },
+    oddsBk: {},
+  }] });
+  assert.equal(match.id, "501");
+  assert.equal(match.homeNames[0], "Arsenal");
+  assert.equal(match.betBoomOdds.isBettingActive, true);
+});
+
+test("BetBoom odds attach only to an exact team pair and a nearby start time", () => {
+  const odds = normalizeBetBoomMatches({ matches: [{
+    id: 501,
+    startTimestamp: Date.parse("2026-12-10T18:00:00Z"),
+    homeTeam: { name: "Arsenal" },
+    awayTeam: { name: "Leeds" },
+    oddsBk: { betboom: { isBettingActive: true, markets: {} } },
+  }] });
+  const events = [
+    { id: "a", homeName: "Arsenal", awayName: "Leeds", startTime: "2026-12-10T18:30:00Z" },
+    { id: "b", homeName: "Arsenal", awayName: "Chelsea", startTime: "2026-12-10T18:00:00Z" },
+    { id: "c", homeName: "Arsenal", awayName: "Leeds", startTime: "2026-12-11T00:00:00Z" },
+  ];
+  const merged = mergeBetBoomOdds(events, odds);
+  assert.equal(merged[0].betBoomOdds.isBettingActive, true);
+  assert.equal(merged[1].betBoomOdds, undefined);
+  assert.equal(merged[2].betBoomOdds, undefined);
+});
+
+test("BetBoom refresh throttle respects the two-hour interval", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  assert.equal(shouldRunBetBoomRefresh(null, now), true);
+  assert.equal(shouldRunBetBoomRefresh("2026-12-10T10:30:00Z", now), false);
+  assert.equal(shouldRunBetBoomRefresh("2026-12-10T10:00:00Z", now), true);
+  assert.equal(shouldRunBetBoomRefresh("invalid", now), true);
 });
