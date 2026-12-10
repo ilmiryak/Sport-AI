@@ -36,12 +36,17 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                 "${event.sport.lowercase(Locale.ROOT)}|id|${event.id}"
             }
             val existing = mergedEvents[key]
-            mergedEvents[key] = if (existing == null) event else existing.copy(
-                homeScore = existing.homeScore ?: event.homeScore,
-                awayScore = existing.awayScore ?: event.awayScore,
-                betBoomOddsJson = existing.betBoomOddsJson ?: event.betBoomOddsJson,
-                tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore
-            )
+            mergedEvents[key] = if (existing == null) event else {
+                val sameSides = normalizeParticipant(existing.homeName) == normalizeParticipant(event.homeName) &&
+                    normalizeParticipant(existing.awayName) == normalizeParticipant(event.awayName)
+                existing.copy(
+                    homeScore = existing.homeScore ?: event.homeScore,
+                    awayScore = existing.awayScore ?: event.awayScore,
+                    // Odds are side-specific: never transfer them across reversed home/away order.
+                    betBoomOddsJson = existing.betBoomOddsJson ?: event.betBoomOddsJson.takeIf { sameSides },
+                    tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore
+                )
+            }
         }
         val events = mergedEvents.values.sortedBy { it.startTime }
         val messages = results.mapNotNull { result ->
