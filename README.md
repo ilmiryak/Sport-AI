@@ -16,7 +16,7 @@ The Android app stores events it has received in a local SQLite database. Its te
 
 A separate D1 database and read-only Excel-compatible export are configured. **Automatic D1 archive writing remains disabled.** The export includes only records already present in D1; it does not backfill history. Tennis archival is not enabled.
 
-The project is still under development. The independent statistical estimate module is experimental, requires a minimum historical sample, and must be backtested and calibrated before its outputs can be treated as reliable forecasts. Data-provider coverage and terms may change. The ESPN fallback uses public undocumented endpoints and is not guaranteed.
+The project is still under development. The independent statistical estimate module is experimental and requires at least five earlier completed matches per team. The Android app includes a walk-forward backtest using only events already saved locally; it does not fetch a full historical archive, and results may be sparse or biased by provider coverage. The model still needs a larger independent evaluation and calibration before its outputs can be treated as reliable forecasts. Data-provider coverage and terms may change. The ESPN fallback uses public undocumented endpoints and is not guaranteed.
 
 ## Android project
 
