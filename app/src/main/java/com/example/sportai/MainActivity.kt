@@ -62,6 +62,9 @@ fun SportMasterApp() {
     var selectedSport by remember { mutableStateOf("Футбол") }
     var selectedSection by remember { mutableStateOf("События") }
     var selectedEvent by remember { mutableStateOf<SportEvent?>(null) }
+    var betEntryEvent by remember { mutableStateOf<SportEvent?>(null) }
+    var journalBets by remember { mutableStateOf(emptyList<BetRecord>()) }
+    var journalRevision by remember { mutableIntStateOf(0) }
     var feed by remember { mutableStateOf<FeedResult?>(null) }
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -100,6 +103,14 @@ fun SportMasterApp() {
         preferences.edit().putBoolean("auto_refresh", autoRefreshEnabled)
             .putInt("refresh_interval_seconds", refreshIntervalSeconds)
             .putBoolean("show_odds", showOdds).apply()
+    }
+
+    LaunchedEffect(selectedSection, journalRevision) {
+        if (selectedSection == "Журнал") {
+            journalBets = withContext(Dispatchers.IO) {
+                runCatching { database.getBets() }.getOrDefault(emptyList())
+            }
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -180,11 +191,11 @@ fun SportMasterApp() {
         containerColor = Background,
         bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("События", "Результаты", "Аналитика", "Источники", "Настройки").forEach { section ->
+                listOf("События", "Результаты", "Аналитика", "Журнал", "Настройки").forEach { section ->
                     NavigationBarItem(
                         selected = selectedSection == section,
                         onClick = { selectedSection = section },
-                        icon = { Text(when (section) { "События" -> "▦"; "Результаты" -> "▣"; "Аналитика" -> "◈"; "Источники" -> "⌁"; else -> "⚙" }, fontSize = 20.sp) },
+                        icon = { Text(when (section) { "События" -> "▦"; "Результаты" -> "▣"; "Аналитика" -> "◈"; "Журнал" -> "▤"; else -> "⚙" }, fontSize = 20.sp) },
                         label = { Text(section) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent,
                             indicatorColor = Color(0xFF263B32), unselectedTextColor = Muted)
@@ -282,38 +293,40 @@ fun SportMasterApp() {
                     onSportSelected = { selectedSport = it },
                     showOdds = showOdds
                 )
-            } else if (selectedSection == "Источники") {
+            } else if (selectedSection == "Журнал") {
+                BetJournalSection(journalBets) { betId, status ->
+                    coroutineScope.launch {
+                        withContext(Dispatchers.IO) {
+                            database.updateBetStatus(betId, status)
+                        }
+                        journalRevision++
+                    }
+                }
+            } else {
+                item {
+                    SettingsSection(autoRefreshEnabled, { autoRefreshEnabled = it }, refreshIntervalSeconds, { refreshIntervalSeconds = it }, showOdds, { showOdds = it }, { coroutineScope.launch { refreshFeed(force = true) } })
+                }
+                item {
+                    SectionCard(
+                        "SPORT MASTER AI Backend",
+                        "Основной источник событий. Cloudflare Worker отдаёт нормализованные данные футбола, тенниса и хоккея; ESPN остаётся резервом, если сервер не вернул подходящие предстоящие матчи. Доступность зависит от поставщиков данных.",
+                        "Основной источник"
+                    )
+                }
                 item {
                     SectionCard(
                         "ESPN Scoreboard",
-                        "Резервный источник событий. ESPN используется, если основной сервер не вернул подходящие предстоящие матчи. Это неофициальный публичный интерфейс: доступность и покрытие турниров могут меняться.",
+                        "Резервный источник событий. Это неофициальный публичный интерфейс: доступность и покрытие турниров могут меняться.",
                         "Резервный источник"
                     )
                 }
                 item {
-                    if (BuildConfig.SPORTS_BACKEND_URL.isNotBlank()) {
-                        SectionCard(
-                            "SPORT MASTER AI Backend",
-                            "Основной источник событий. Cloudflare Worker отдаёт нормализованные данные футбола, тенниса и хоккея; ESPN остаётся резервом, если сервер не вернул подходящие предстоящие матчи. Доступность зависит от поставщиков данных.",
-                            "Основной источник"
-                        )
-                    } else {
-                        SectionCard(
-                            "SPORT MASTER AI Backend",
-                            "Адрес основного сервера не задан в этой сборке. Приложение использует ESPN как резервный источник; для подключения нормализованной ленты требуется задать SPORTS_BACKEND_URL.",
-                            "Резервный режим"
-                        )
-                    }
-                }
-                item {
                     SectionCard(
                         "Проверка данных",
-                        "Модель футбола и хоккея уже доступна в экспериментальном режиме, но ещё не откалибрована. Для оценки надёжности нужна большая независимая историческая выборка и сравнение с базовыми моделями. Теннис пока ограничен описательной статистикой.",
+                        "Модель футбола и хоккея экспериментальная. Для оценки надёжности нужна большая независимая историческая выборка и сравнение с базовыми моделями. Теннис пока ограничен описательной статистикой.",
                         "Ограничения модели"
                     )
                 }
-            } else {
-                item { SettingsSection(autoRefreshEnabled, { autoRefreshEnabled = it }, refreshIntervalSeconds, { refreshIntervalSeconds = it }, showOdds, { showOdds = it }, { coroutineScope.launch { refreshFeed(force = true) } }) }
             }
             item {
                 Text("Данные предоставляются внешним источником и могут быть неполными. Прогнозы не гарантируют результат.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
@@ -389,12 +402,36 @@ fun SportMasterApp() {
                         }
                         Divider(color = Muted.copy(alpha = 0.25f))
                         if (showOdds) BetBoomOddsBlock(event, compact = false)
+                        Button(
+                            onClick = {
+                                betEntryEvent = event
+                                selectedEvent = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B32))
+                        ) {
+                            Text("Записать ставку", color = Accent)
+                        }
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = { selectedEvent = null }) { Text("Закрыть", color = Accent) }
                 },
                 containerColor = Panel
+            )
+        }
+        betEntryEvent?.let { event ->
+            BetEntryDialog(
+                event = event,
+                onDismiss = { betEntryEvent = null },
+                onSave = { bet ->
+                    coroutineScope.launch {
+                        withContext(Dispatchers.IO) { database.saveBet(bet) }
+                        journalRevision++
+                        betEntryEvent = null
+                        selectedSection = "Журнал"
+                    }
+                }
             )
         }
         }
