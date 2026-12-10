@@ -78,6 +78,10 @@ class BackendSportsDataSourceTest {
         assertEquals(1.85, odds?.markets?.first()?.selections?.first()?.factor ?: 0.0, 0.001)
         assertEquals(2.5, odds?.markets?.last()?.selections?.first()?.lines?.first()?.argument ?: 0.0, 0.001)
         assertEquals(true, odds?.markets?.firstOrNull { it.key == "total_goals" }?.suspended)
+        val oddsUpdatedAt = odds?.updatedAt
+        assertEquals(true, isBetBoomOddsFresh(oddsUpdatedAt, 1796925600000L))
+        assertEquals(false, isBetBoomOddsFresh(oddsUpdatedAt, 1796925600000L + 3 * 60 * 60 * 1000L + 1L))
+        assertEquals(false, isBetBoomOddsFresh(null, 1796925600000L))
 
         val closed = parseBetBoomOdds(
             """{"isBettingActive":false,"markets":{"match_result":{"status":"open","stakes":{},"stakeKeys":[]}}}"""
