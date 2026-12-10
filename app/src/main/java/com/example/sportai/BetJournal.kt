@@ -37,6 +37,7 @@ enum class BetStatus {
 data class BetRecord(
     val id: String = UUID.randomUUID().toString(),
     val eventId: String,
+    val eventStartTime: String,
     val sport: String,
     val league: String,
     val homeName: String,
@@ -142,6 +143,7 @@ fun BetEntryDialog(
                     else -> onSave(
                         BetRecord(
                             eventId = event.id,
+                            eventStartTime = event.startTime,
                             sport = event.sport,
                             league = event.league,
                             homeName = event.homeName,
@@ -196,7 +198,7 @@ fun LazyListScope.BetJournalSection(
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${bet.homeName} — ${bet.awayName}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("${bet.league} · ${bet.sport}", color = Color(0xFF9AA6B2), fontSize = 10.sp)
+                    Text("${bet.league} · ${bet.sport} · ${EventDateFormatter.format(bet.eventStartTime)}", color = Color(0xFF9AA6B2), fontSize = 10.sp)
                     Text("${bet.market}: ${bet.selection}", color = Color.White, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Кф. ${formatOdds(bet.odds)} · Ставка ${String.format(Locale("ru", "RU"), "%.2f", bet.stake)}", color = Color(0xFF9AA6B2), fontSize = 11.sp)
