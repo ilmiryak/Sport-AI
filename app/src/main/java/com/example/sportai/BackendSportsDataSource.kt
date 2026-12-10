@@ -12,6 +12,7 @@ import java.util.TimeZone
 
 class BackendSportsDataSource(private val baseUrl: String) : SportsDataSource {
     override val sourceName: String = "SPORT MASTER AI Backend"
+    override val isPrimary: Boolean = true
 
     override suspend fun load(sport: String): FeedResult = withContext(Dispatchers.IO) {
         val sportCode = when (sport) {
