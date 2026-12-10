@@ -29,6 +29,23 @@ class MarketProbabilityCalculatorTest {
     }
 
     @Test
+    fun doesNotNormalizeAnIncompleteOutcomeSet() {
+        val market = BetBoomOddsMarket(
+            key = "result",
+            label = "Исход",
+            status = "open",
+            suspended = false,
+            selections = listOf(
+                BetBoomOddsSelection("П1", 2.0, emptyList()),
+                BetBoomOddsSelection("X", null, emptyList()),
+                BetBoomOddsSelection("П2", 4.0, emptyList())
+            )
+        )
+
+        assertTrue(MarketProbabilityCalculator.calculate(market).selections.isEmpty())
+    }
+
+    @Test
     fun pairsOverUnderByTheSameTotalLine() {
         val market = BetBoomOddsMarket(
             key = "total",
