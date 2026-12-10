@@ -455,11 +455,16 @@ internal fun mergePersistedEvent(existing: SportEvent?, incoming: SportEvent): S
     if (existing == null) return incoming
     val existingIsCompleted = MatchStatus.isCompleted(existing)
     val incomingIsCompleted = MatchStatus.isCompleted(incoming)
+    val incomingRegressesCompletedResult = existingIsCompleted && !incomingIsCompleted
     return incoming.copy(
-        status = if (existingIsCompleted && !incomingIsCompleted) existing.status else incoming.status,
-        homeScore = incoming.homeScore?.takeIf { it.isNotBlank() } ?: existing.homeScore,
-        awayScore = incoming.awayScore?.takeIf { it.isNotBlank() } ?: existing.awayScore,
-        betBoomOddsJson = incoming.betBoomOddsJson?.takeIf { it.isNotBlank() } ?: existing.betBoomOddsJson,
-        tennisGamesScore = incoming.tennisGamesScore?.takeIf { it.isNotBlank() } ?: existing.tennisGamesScore
+        status = if (incomingRegressesCompletedResult) existing.status else incoming.status,
+        homeScore = if (incomingRegressesCompletedResult) existing.homeScore
+            else incoming.homeScore?.takeIf { it.isNotBlank() } ?: existing.homeScore,
+        awayScore = if (incomingRegressesCompletedResult) existing.awayScore
+            else incoming.awayScore?.takeIf { it.isNotBlank() } ?: existing.awayScore,
+        betBoomOddsJson = if (incomingRegressesCompletedResult) existing.betBoomOddsJson
+            else incoming.betBoomOddsJson?.takeIf { it.isNotBlank() } ?: existing.betBoomOddsJson,
+        tennisGamesScore = if (incomingRegressesCompletedResult) existing.tennisGamesScore
+            else incoming.tennisGamesScore?.takeIf { it.isNotBlank() } ?: existing.tennisGamesScore
     )
 }
