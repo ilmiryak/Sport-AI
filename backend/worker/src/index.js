@@ -171,9 +171,20 @@ async function providerJson(url, key, headerName) {
     headers: { [headerName]: key, accept: "application/json" },
     signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw new Error(`Provider HTTP ${response.status}`);
-  const body = await response.json();
-  if (body?.success === false || body?.error) throw new Error(providerErrorMessage(body.error));
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    // Keep the HTTP status as the primary diagnostic when a provider sends non-JSON.
+  }
+  if (!response.ok) {
+    const detail = body?.detail || body?.message || body?.error;
+    const message = detail ? providerErrorMessage(detail) : response.statusText;
+    throw new Error(`Provider HTTP ${response.status}${message ? `: ${message}` : ""}`);
+  }
+  if (body?.success === false || body?.error) {
+    throw new Error(text(body?.detail, providerErrorMessage(body.error)));
+  }
   return body;
 }
 
@@ -471,21 +482,55 @@ async function refreshKhl(env) {
 }
 
 async function refreshTennis(env, scheduledTime) {
-  if (!env.LIVETENNISAPI_KEY) return;
   // Alternate live and upcoming lists to stay below the FREE 100-calls/day quota.
   const status = new Date(scheduledTime).getUTCMinutes() < 30 ? "live" : "upcoming";
+  const checkedAt = new Date(scheduledTime).toISOString();
+  const statusKey = "events:tennis:status";
+  const saveStatus = async (value) => {
+    if (env.SPORT_DATA) {
+      await env.SPORT_DATA.put(statusKey, JSON.stringify(value), { expirationTtl: 21600 });
+    }
+  };
+
+  if (!env.SPORT_DATA) {
+    console.error("Tennis refresh failed: KV binding SPORT_DATA is not configured");
+    return;
+  }
+  if (!env.LIVETENNISAPI_KEY) {
+    await saveStatus({
+      ok: false, configured: false, requestedStatus: status, checkedAt,
+      eventCount: null, error: "Preview secret LIVETENNISAPI_KEY is not configured",
+    });
+    console.error("Tennis refresh skipped: LIVETENNISAPI_KEY is not configured");
+    return;
+  }
+
   const url = `https://api.livetennisapi.com/api/public/v1/matches?status=${status}&limit=200`;
   try {
     const payload = await providerJson(url, env.LIVETENNISAPI_KEY, "X-API-Key");
+    if (!Array.isArray(payload?.data)) {
+      throw new Error("Live Tennis API returned an unexpected response: data is not an array");
+    }
     const events = normalizeTennis(payload);
-    if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
-    const snapshot = { events, source: "Live Tennis API", updatedAt: new Date().toISOString(), message: null };
+    const snapshot = {
+      events, source: "Live Tennis API", updatedAt: checkedAt,
+      message: events.length ? null : "Live Tennis API ответил успешно, но матчей в выбранной категории сейчас нет.",
+    };
     await env.SPORT_DATA.put(`events:tennis:${status}`, JSON.stringify(snapshot), { expirationTtl: 21600 });
+    await saveStatus({
+      ok: true, configured: true, requestedStatus: status, checkedAt,
+      eventCount: events.length, providerTotal: Number.isFinite(payload?.meta?.total) ? payload.meta.total : null,
+      error: null,
+    });
+    console.log("Tennis refresh completed", JSON.stringify({ status, eventCount: events.length }));
   } catch (error) {
     const message = error?.message || "ошибка Live Tennis API";
-    const previous = env.SPORT_DATA ? await env.SPORT_DATA.get(`events:tennis:${status}`, "json") : null;
-    // Keep the previous snapshot untouched. Rewriting it here would extend its TTL
-    // and make old tennis data appear current during a prolonged provider outage.
+    await saveStatus({
+      ok: false, configured: true, requestedStatus: status, checkedAt,
+      eventCount: null, error: message,
+    });
+    console.error("Tennis refresh failed", JSON.stringify({ status, error: message }));
+    // Preserve the last good snapshot and its original TTL after provider failures.
   }
 }
 
@@ -528,9 +573,10 @@ export default {
       if (!env.SPORT_DATA) return json({ error: "storage_not_configured" }, 503);
       let snapshot;
       if (sport === "tennis") {
-        const [live, upcoming] = await Promise.all([
+        const [live, upcoming, tennisStatus] = await Promise.all([
           env.SPORT_DATA.get("events:tennis:live", "json"),
           env.SPORT_DATA.get("events:tennis:upcoming", "json"),
+          env.SPORT_DATA.get("events:tennis:status", "json"),
         ]);
         const parts = [live, upcoming].filter(Boolean);
         if (parts.length) {
@@ -539,7 +585,18 @@ export default {
               .sort((a, b) => a.startTime.localeCompare(b.startTime)),
             source: "Live Tennis API",
             updatedAt: parts.map((part) => part.updatedAt).sort().at(-1) || "—",
-            message: parts.map((part) => part.message).filter(Boolean).join("; ") || null,
+            message: [
+              ...parts.map((part) => part.message).filter(Boolean),
+              ...(tennisStatus && !tennisStatus.ok && tennisStatus.error ? [`Ошибка обновления тенниса: ${tennisStatus.error}`] : []),
+            ].join("; ") || null,
+            tennisStatus: tennisStatus ? {
+              ok: tennisStatus.ok,
+              configured: tennisStatus.configured,
+              requestedStatus: tennisStatus.requestedStatus,
+              checkedAt: tennisStatus.checkedAt,
+              eventCount: tennisStatus.eventCount,
+              error: tennisStatus.error || null,
+            } : null,
           };
         }
       } else if (sport === "hockey") {
