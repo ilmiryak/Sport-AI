@@ -89,6 +89,24 @@ class BackendSportsDataSourceTest {
         assertEquals(false, closed?.isBettingActive)
     }
 
+    @Test fun parsesTennisSetAndPerSetGameScores() {
+        val payload = """
+            {"events":[{
+              "id":"tennis-1",
+              "sport":"Теннис",
+              "homeName":"Player A",
+              "awayName":"Player B",
+              "homeScore":"1",
+              "awayScore":"0",
+              "tennisGamesScore":"6-4, 3-2"
+            }]}
+        """.trimIndent()
+        val event = parseBackendFeed(payload, "Теннис").events.single()
+        assertEquals("1", event.homeScore)
+        assertEquals("0", event.awayScore)
+        assertEquals("6-4, 3-2", event.tennisGamesScore)
+    }
+
     @Test fun missingScoresRemainNullAndIncompleteRowsAreIgnored() {
         val payload = """
             {"events":[
