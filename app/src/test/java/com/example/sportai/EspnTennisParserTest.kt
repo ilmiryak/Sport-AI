@@ -44,4 +44,26 @@ class EspnTennisParserTest {
         assertNull(event.homeScore)
         assertNull(event.awayScore)
     }
+    @Test
+    fun parsesEspnSetLinescoresAndTiebreaksWhenCompetitorScoreIsAbsent() {
+        val payload = """
+            {"events":[{"id":"tournament-1","name":"ATP Test",
+              "groupings":[{"grouping":{"displayName":"Men's Singles"},"competitions":[{
+                "id":"live-match-1","date":"2026-12-10T12:00Z",
+                "status":{"type":{"shortDetail":"Set 2"}},
+                "competitors":[
+                  {"homeAway":"home","athlete":{"displayName":"Player One"},
+                   "linescores":[{"value":6},{"value":7,"tiebreak":7}]},
+                  {"homeAway":"away","athlete":{"displayName":"Player Two"},
+                   "linescores":[{"value":4},{"value":6,"tiebreak":5}]}
+                ]
+              }]}]}]}
+        """.trimIndent()
+
+        val event = parseEspnTennisScoreboard(payload, "ATP").single()
+        assertEquals("2", event.homeScore)
+        assertEquals("0", event.awayScore)
+        assertEquals("6-4, 7-6 (7-5)", event.tennisGamesScore)
+    }
+
 }
