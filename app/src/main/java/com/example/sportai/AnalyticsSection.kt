@@ -33,7 +33,7 @@ fun LazyListScope.AnalyticsSection(
         .distinctBy { it.lowercase() }
         .take(8)
     val oddsEvents = sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20)
-    val predictionEvents = sportEvents.filter { event ->
+    val predictionEvents = if (selectedSport == "Теннис") emptyList() else sportEvents.filter { event ->
         !MatchStatus.isCompleted(event) &&
             !MatchStatus.isUnavailable(event) &&
             runCatching { Instant.parse(event.startTime).isAfter(Instant.now()) }.getOrDefault(false)
@@ -83,8 +83,8 @@ fun LazyListScope.AnalyticsSection(
 
     item {
         AnalyticsInfoCard(
-            "Экспериментальная оценка матча",
-            "Для футбола и хоккея используется простая пуассоновская модель на основе последних завершённых матчей. Нужны минимум 5 матчей с полным счётом для каждой команды. Модель не откалибрована и ещё не прошла исторический бэктест; это исследовательская оценка, а не проверенный прогноз."
+            if (selectedSport == "Теннис") "Теннис: статистика формы" else "Экспериментальная оценка матча",
+            if (selectedSport == "Теннис") "Для тенниса пока показывается только описательная статистика сохранённых результатов. Отдельная модель теннисных матчей ещё не реализована." else "Для футбола и хоккея используется простая пуассоновская модель на основе последних завершённых матчей. Нужны минимум 5 матчей с полным счётом для каждой команды. Модель не откалибрована и ещё не прошла исторический бэктест; это исследовательская оценка, а не проверенный прогноз."
         )
     }
 
