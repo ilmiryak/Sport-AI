@@ -89,6 +89,39 @@ class BackendSportsDataSourceTest {
         assertEquals(false, closed?.isBettingActive)
     }
 
+    @Test fun appliesFeedLevelBetBoomTimestampToOdds() {
+        val payload = """
+            {
+              "oddsUpdatedAt": "2026-12-10T11:06:56.657Z",
+              "events": [{
+                "id": "match-1",
+                "homeName": "Seattle Kraken",
+                "awayName": "Washington Capitals",
+                "betBoomOdds": {
+                  "isBettingActive": true,
+                  "markets": {
+                    "match_result": {
+                      "name": {"ru": "Исход матча"},
+                      "status": "open",
+                      "stakes": {
+                        "home_win": {"name": {"ru": "П1"}, "factor": 1.85}
+                      },
+                      "stakeKeys": ["home_win"]
+                    }
+                  }
+                }
+              }]
+            }
+        """.trimIndent()
+
+        val event = parseBackendFeed(payload, "Хоккей").events.single()
+        val odds = parseBetBoomOdds(event.betBoomOddsJson)
+
+        assertEquals(1796900816657L, odds?.updatedAt)
+        assertEquals(true, isBetBoomOddsFresh(odds?.updatedAt, 1796900816657L))
+        assertEquals(true, odds?.isBettingActive)
+    }
+
     @Test fun parsesTennisSetAndPerSetGameScores() {
         val payload = """
             {"events":[{
