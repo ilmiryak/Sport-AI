@@ -80,7 +80,8 @@ internal fun parseBackendFeed(
                     homeScore = item.stringValue("homeScore").ifBlank { null },
                     awayScore = item.stringValue("awayScore").ifBlank { null },
                     source = item.stringValue("source", sourceName),
-                    betBoomOddsJson = item.optJSONObject("betBoomOdds")?.toString()
+                    betBoomOddsJson = item.optJSONObject("betBoomOdds")?.toString(),
+                    tennisGamesScore = item.stringValue("tennisGamesScore").ifBlank { null }
                 )
             }
         }
