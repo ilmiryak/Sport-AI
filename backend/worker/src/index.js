@@ -243,8 +243,9 @@ function namesMatch(event, match) {
   if (!eventHome || !eventAway) return false;
   const homeNames = match.homeNames.map(normalizedTeamName);
   const awayNames = match.awayNames.map(normalizedTeamName);
-  return (homeNames.includes(eventHome) && awayNames.includes(eventAway)) ||
-    (homeNames.includes(eventAway) && awayNames.includes(eventHome));
+  // BetBoom markets are side-specific. Never attach odds when provider sides are reversed:
+  // doing so would silently label player/team 1 prices as player/team 2 prices.
+  return homeNames.includes(eventHome) && awayNames.includes(eventAway);
 }
 
 export function mergeBetBoomOdds(events = [], oddsMatches = []) {
