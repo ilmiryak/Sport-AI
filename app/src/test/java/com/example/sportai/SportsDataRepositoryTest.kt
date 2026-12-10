@@ -6,13 +6,38 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SportsDataRepositoryTest {
-    private class FakeSource(override val sourceName: String, private val result: FeedResult) : SportsDataSource {
+    private class FakeSource(override val sourceName: String, private val result: FeedResult, override val isPrimary: Boolean = false) : SportsDataSource {
         var invalidatedSport: String? = null
-        override suspend fun load(sport: String): FeedResult = result
+        var loadCount: Int = 0
+        override suspend fun load(sport: String): FeedResult { loadCount++; return result }
         override fun invalidateCache(sport: String) { invalidatedSport = sport }
     }
 
     private fun event(id: String, date: String) = SportEvent(id, "Футбол", "Test", "Home - Away", date, "Scheduled", "Home", "Away", null, null, "Test")
+
+    @Test fun returnsPrimaryFeedWithoutWaitingForFallbackWhenUpcomingEventsExist() = runBlocking {
+        val primaryEvent = event("backend-1", "2026-12-11T12:00:00Z")
+        val primary = FakeSource("SPORT MASTER AI Backend", FeedResult(listOf(primaryEvent), "Backend", "12:00"), isPrimary = true)
+        val fallback = FakeSource("ESPN", FeedResult(listOf(event("espn-1", "2026-12-12T12:00:00Z")), "ESPN", "12:01"))
+
+        val result = SportsDataRepository(listOf(primary, fallback)).load("Футбол")
+
+        assertEquals(listOf("backend-1"), result.events.map { it.id })
+        assertEquals(0, fallback.loadCount)
+        assertEquals("Backend", result.source)
+    }
+
+    @Test fun loadsFallbackWhenPrimaryFeedHasOnlyCompletedEvents() = runBlocking {
+        val completed = event("backend-old", "2026-12-09T12:00:00Z").copy(status = "FT")
+        val primary = FakeSource("SPORT MASTER AI Backend", FeedResult(listOf(completed), "Backend", "12:00"), isPrimary = true)
+        val fallbackEvent = event("espn-next", "2026-12-11T12:00:00Z")
+        val fallback = FakeSource("ESPN", FeedResult(listOf(fallbackEvent), "ESPN", "12:01"))
+
+        val result = SportsDataRepository(listOf(primary, fallback)).load("Футбол")
+
+        assertEquals(setOf("backend-old", "espn-next"), result.events.map { it.id }.toSet())
+        assertEquals(1, fallback.loadCount)
+    }
 
     @Test fun mergesProvidersAndRemovesDuplicateIds() = runBlocking {
         val a = FakeSource("Provider A", FeedResult(listOf(event("1", "2026-12-10"), event("2", "2026-12-12")), "Provider A", "10:00"))

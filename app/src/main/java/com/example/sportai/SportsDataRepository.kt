@@ -13,8 +13,8 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
     suspend fun load(sport: String): FeedResult {
         if (sources.isEmpty()) return FeedResult(emptyList(), "Нет подключённых источников", "—", "Источники спортивных данных пока не настроены.")
 
-        val results = coroutineScope {
-            sources.map { source -> async {
+        suspend fun loadSources(selected: List<SportsDataSource>): List<FeedResult> = coroutineScope {
+            selected.map { source -> async {
                 try {
                     source.load(sport)
                 } catch (cancelled: CancellationException) {
@@ -23,6 +23,30 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                     FeedResult(emptyList(), source.sourceName, "—", error.message ?: "Источник временно недоступен.")
                 }
             } }.awaitAll()
+        }
+
+        // The normalized backend is the app's primary feed. Do not make the user
+        // wait for every ESPN league request when the backend already has upcoming
+        // events; use ESPN only as a fallback when the primary feed has no usable
+        // upcoming/live events (or when the backend request failed/returned empty).
+        val primarySources = sources.filter { it.isPrimary }
+        val fallbackSources = sources.filterNot { it.isPrimary }
+        val results = if (primarySources.isEmpty()) {
+            loadSources(sources)
+        } else {
+            val primaryResults = loadSources(primarySources)
+            val hasUsableUpcoming = primaryResults.any { result ->
+                result.events.any { event ->
+                    !MatchStatus.isCompleted(event) &&
+                        !MatchStatus.isUnavailable(event) &&
+                        !MatchStatus.isStaleInProgress(event)
+                }
+            }
+            if (hasUsableUpcoming || fallbackSources.isEmpty()) {
+                primaryResults
+            } else {
+                primaryResults + loadSources(fallbackSources)
+            }
         }
         val mergedEvents = linkedMapOf<String, SportEvent>()
         results.flatMap { it.events }.forEach { event ->
