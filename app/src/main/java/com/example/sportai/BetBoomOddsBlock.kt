@@ -38,6 +38,7 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Text("BETBOOM · КОЭФФИЦИЕНТЫ", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Вероятности рассчитаны по линии букмекера, это не независимый прогноз модели.", color = Color(0xFF9AA6B2), fontSize = 10.sp)
             when {
                 !fresh -> Text("Линия устарела — коэффициенты скрыты", color = Color(0xFFFFC857), fontSize = 11.sp)
                 !odds.isBettingActive -> Text("Приём ставок приостановлен", color = Color(0xFFFFC857), fontSize = 11.sp)
