@@ -24,7 +24,8 @@ import java.time.Instant
 fun LazyListScope.AnalyticsSection(
     events: List<SportEvent>,
     selectedSport: String,
-    onSportSelected: (String) -> Unit
+    onSportSelected: (String) -> Unit,
+    showOdds: Boolean = true
 ) {
     val sports = listOf("Футбол", "Теннис", "Хоккей")
     val sportEvents = events.filter { it.sport == selectedSport }
@@ -32,7 +33,7 @@ fun LazyListScope.AnalyticsSection(
         .filter { it.isNotBlank() }
         .distinctBy { it.lowercase() }
         .take(8)
-    val oddsEvents = sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20)
+    val oddsEvents = if (showOdds) sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20) else emptyList()
     val predictionEvents = if (selectedSport == "Теннис") emptyList() else sportEvents.filter { event ->
         !MatchStatus.isCompleted(event) &&
             !MatchStatus.isUnavailable(event) &&
