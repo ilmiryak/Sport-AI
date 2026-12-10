@@ -32,6 +32,32 @@ class MatchStatusTest {
         }
     }
 
+
+    @Test
+    fun hidesOldEventsThatStillCarryLiveStatusWithoutTurningThemIntoResults() {
+        val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+        fun event(status: String, start: String) = SportEvent(
+            id = "test",
+            sport = "Футбол",
+            league = "Test League",
+            name = "Home — Away",
+            startTime = start,
+            status = status,
+            homeName = "Home",
+            awayName = "Away",
+            homeScore = null,
+            awayScore = null,
+            source = "Test"
+        )
+
+        assertTrue(MatchStatus.isStaleInProgress(event("LIVE", "2026-12-08T23:00:00Z"), now))
+        assertTrue(MatchStatus.isStaleInProgress(event("live · set 2", "2026-12-09T01:00:00Z"), now))
+        assertFalse(MatchStatus.isStaleInProgress(event("LIVE", "2026-12-10T10:00:00Z"), now))
+        assertFalse(MatchStatus.isStaleInProgress(event("Scheduled", "2026-12-08T23:00:00Z"), now))
+        assertFalse(MatchStatus.isStaleInProgress(event("LIVE", "not-a-date"), now))
+        assertFalse(MatchStatus.isCompleted("Футбол", "LIVE"))
+    }
+
     @Test
     fun rejectsNonFinalAndUnknownStatuses() {
         listOf("Scheduled", "LIVE", "Postponed", "Cancelled", "Suspended", "Abandoned", "Unresolved", "awaiting_result", "unknown", "Not Started")
