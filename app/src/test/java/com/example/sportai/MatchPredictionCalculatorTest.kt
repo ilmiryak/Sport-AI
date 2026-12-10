@@ -34,8 +34,8 @@ class MatchPredictionCalculatorTest {
         val events = mutableListOf<SportEvent>()
         repeat(5) { index ->
             val day = (1 + index).toString().padStart(2, '0')
-            events += event("home-$index", "2026-12-\${day}T12:00:00Z", "Home", "H Opponent $index", "2", "1", sport = sport)
-            events += event("away-$index", "2026-12-\${day}T13:00:00Z", "A Opponent $index", "Away", "0", "2", sport = sport)
+            events += event("home-$index", "2026-12-" + day + "T12:00:00Z", "Home", "H Opponent $index", "2", "1", sport = sport)
+            events += event("away-$index", "2026-12-" + day + "T13:00:00Z", "A Opponent $index", "Away", "0", "2", sport = sport)
         }
         return events
     }
