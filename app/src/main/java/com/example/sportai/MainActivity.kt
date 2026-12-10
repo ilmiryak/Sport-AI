@@ -66,6 +66,12 @@ fun SportMasterApp() {
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var isForeground by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("sport_master_settings", android.content.Context.MODE_PRIVATE) }
+    var autoRefreshEnabled by remember { mutableStateOf(preferences.getBoolean("auto_refresh", true)) }
+    var refreshIntervalSeconds by remember { mutableIntStateOf(preferences.getInt("refresh_interval_seconds", 60).coerceIn(60, 300)) }
+    var showOdds by remember { mutableStateOf(preferences.getBoolean("show_odds", true)) }
+    var eventFilter by remember { mutableStateOf("Все") }
     val dataRepository = remember {
         val sources = buildList<SportsDataSource> {
             // Prefer the normalized SPORT MASTER AI feed; ESPN remains the fallback.
@@ -76,7 +82,6 @@ fun SportMasterApp() {
         }
         SportsDataRepository(sources)
     }
-    val context = LocalContext.current
     val database = remember { SportsDatabase(context.applicationContext) }
     val refreshMutex = remember { Mutex() }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -85,6 +90,17 @@ fun SportMasterApp() {
     val allEvents = feed?.events.orEmpty()
     val upcomingEvents = allEvents.filterNot { MatchStatus.isCompleted(it) || MatchStatus.isUnavailable(it) || MatchStatus.isStaleInProgress(it) }
     val completedEvents = allEvents.filter { MatchStatus.isCompleted(it) }.sortedByDescending { it.startTime }
+    val visibleUpcomingEvents = upcomingEvents.filter { event ->
+        val live = event.status.contains("live", true) || event.status.contains("in progress", true) ||
+            event.status.contains("в эфире", true) || event.status.contains("идёт", true) ||
+            event.status.contains("период", true) || event.status.contains("сет", true)
+        when (eventFilter) { "В эфире" -> live; "Предстоящие" -> !live; else -> true }
+    }
+    LaunchedEffect(autoRefreshEnabled, refreshIntervalSeconds, showOdds) {
+        preferences.edit().putBoolean("auto_refresh", autoRefreshEnabled)
+            .putInt("refresh_interval_seconds", refreshIntervalSeconds)
+            .putBoolean("show_odds", showOdds).apply()
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -131,13 +147,15 @@ fun SportMasterApp() {
         }
     }
 
-    LaunchedEffect(selectedSport, selectedSection, isForeground) {
+    LaunchedEffect(selectedSport, selectedSection, isForeground, autoRefreshEnabled, refreshIntervalSeconds) {
         if ((selectedSection == "События" || selectedSection == "Результаты") && isForeground) {
             feed = null
             refreshFeed(force = false)
-            while (true) {
-                delay(60_000L)
-                refreshFeed(force = false)
+            if (autoRefreshEnabled) {
+                while (true) {
+                    delay(refreshIntervalSeconds * 1_000L)
+                    refreshFeed(force = false)
+                }
             }
         } else if (selectedSection == "Аналитика") {
             feed = null
@@ -162,11 +180,11 @@ fun SportMasterApp() {
         containerColor = Background,
         bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("События", "Результаты", "Аналитика", "Источники").forEach { section ->
+                listOf("События", "Результаты", "Аналитика", "Источники", "Настройки").forEach { section ->
                     NavigationBarItem(
                         selected = selectedSection == section,
                         onClick = { selectedSection = section },
-                        icon = { Text(when (section) { "События" -> "▦"; "Результаты" -> "▣"; "Аналитика" -> "◈"; else -> "⌁" }, fontSize = 20.sp) },
+                        icon = { Text(when (section) { "События" -> "▦"; "Результаты" -> "▣"; "Аналитика" -> "◈"; "Источники" -> "⌁"; else -> "⚙" }, fontSize = 20.sp) },
                         label = { Text(section) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent,
                             indicatorColor = Color(0xFF263B32), unselectedTextColor = Muted)
@@ -210,7 +228,7 @@ fun SportMasterApp() {
                         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (loading) "Загрузка событий..." else "Спортивные события", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(if (refreshing) "Обновление…" else "Автопроверка: 60 сек.", color = Accent, fontSize = 10.sp)
+                                Text(if (refreshing) "Обновление…" else if (autoRefreshEnabled) "Авто: ${refreshIntervalSeconds} сек." else "Автообновление выключено", color = Accent, fontSize = 10.sp)
                             }
                             Text("Источник: ${feed?.source ?: "ESPN Scoreboard"}", color = Muted, fontSize = 12.sp)
                             Text("Обновлено: ${EventDateFormatter.formatTimestamp(feed?.updatedAt ?: "—")}", color = Muted, fontSize = 11.sp)
@@ -218,8 +236,16 @@ fun SportMasterApp() {
                         }
                     }
                 }
-                if (!loading && upcomingEvents.isNotEmpty()) {
-                    items(upcomingEvents, key = { it.id }) { event -> EventCard(event, onClick = { selectedEvent = event }) }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        listOf("Все", "В эфире", "Предстоящие").forEach { filter ->
+                            FilterChip(selected = eventFilter == filter, onClick = { eventFilter = filter }, label = { Text(filter) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF263B32), selectedLabelColor = Accent, labelColor = Muted))
+                        }
+                    }
+                }
+                if (!loading && visibleUpcomingEvents.isNotEmpty()) {
+                    items(visibleUpcomingEvents, key = { it.id }) { event -> EventCard(event, showOdds = showOdds, onClick = { selectedEvent = event }) }
                 } else if (!loading) {
                     item { SectionCard("Нет предстоящих матчей", "Сейчас нет событий со статусом ожидания или в эфире. Завершённые матчи находятся во вкладке «Результаты».", "События") }
                 }
@@ -249,7 +275,7 @@ fun SportMasterApp() {
                     }
                 }
                 if (!loading && completedEvents.isNotEmpty()) {
-                    items(completedEvents, key = { it.id }) { event -> EventCard(event, isResult = true, onClick = { selectedEvent = event }) }
+                    items(completedEvents, key = { it.id }) { event -> EventCard(event, isResult = true, showOdds = showOdds, onClick = { selectedEvent = event }) }
                 } else if (!loading) {
                     item { SectionCard("Пока нет результатов", "Когда источник подтвердит завершение матча, он автоматически появится здесь. Перенесённые и отменённые встречи не попадут в результаты.", "История матчей") }
                 }
@@ -257,9 +283,10 @@ fun SportMasterApp() {
                 AnalyticsSection(
                     events = feed?.events.orEmpty(),
                     selectedSport = selectedSport,
-                    onSportSelected = { selectedSport = it }
+                    onSportSelected = { selectedSport = it },
+                    showOdds = showOdds
                 )
-            } else {
+            } else if (selectedSection == "Источники") {
                 item {
                     SectionCard(
                         "ESPN Scoreboard",
@@ -289,6 +316,8 @@ fun SportMasterApp() {
                         "Ограничения модели"
                     )
                 }
+            } else {
+                item { SettingsSection(autoRefreshEnabled, { autoRefreshEnabled = it }, refreshIntervalSeconds, { refreshIntervalSeconds = it }, showOdds, { showOdds = it }, { coroutineScope.launch { refreshFeed(force = true) } }) }
             }
             item {
                 Text("Данные предоставляются внешним источником и могут быть неполными. Прогнозы не гарантируют результат.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
@@ -314,16 +343,19 @@ fun SportMasterApp() {
                         Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text(
                             (if (event.sport == "Теннис") "Счёт по сетам: " else "Счёт: ") +
-                                listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "ещё не начался" },
+                                listOf(event.homeScore?.takeIf { it.isNotBlank() } ?: "0", event.awayScore?.takeIf { it.isNotBlank() } ?: "0").joinToString(" : "),
                             color = Accent,
                             fontWeight = FontWeight.Bold
                         )
+                        if (event.sport == "Теннис") {
+                            Text("Геймы: " + (event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: "Матч ещё не начался"), color = Muted)
+                        }
                         Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text("Статус: ${event.status}", color = Muted)
                         Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted)
                         Text("Источник: ${event.source}", color = Muted)
                         Divider(color = Muted.copy(alpha = 0.25f))
-                        BetBoomOddsBlock(event, compact = false)
+                        if (showOdds) BetBoomOddsBlock(event, compact = false)
                     }
                 },
                 confirmButton = {
@@ -337,38 +369,64 @@ fun SportMasterApp() {
 }
 
 @Composable
-fun EventCard(event: SportEvent, isResult: Boolean = false, onClick: () -> Unit = {}) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(event.league, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(event.status, color = Muted, fontSize = 11.sp)
+fun EventCard(event: SportEvent, isResult: Boolean = false, showOdds: Boolean = true, onClick: () -> Unit = {}) {
+    val scheduled = event.status.contains("scheduled", true) ||
+        event.status.contains("not started", true) ||
+        event.status.contains("предстоящ", true) ||
+        event.status.contains("ожидан", true)
+    val home = event.homeName.ifBlank { event.name }.ifBlank { "Хозяева" }
+    val away = event.awayName.ifBlank { "Гости" }
+    val hasScore = !event.homeScore.isNullOrBlank() || !event.awayScore.isNullOrBlank()
+    val homeScore = event.homeScore?.takeIf { it.isNotBlank() } ?: "0"
+    val awayScore = event.awayScore?.takeIf { it.isNotBlank() } ?: "0"
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(event.league, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(event.status, color = Muted, fontSize = 10.sp)
             }
-            if (event.homeName.isNotBlank() || event.awayName.isNotBlank()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    val scoreText = if (event.sport == "Теннис") {
-                        buildString {
-                            val sets = listOfNotNull(event.homeScore, event.awayScore).joinToString(":")
-                            if (sets.isNotBlank()) append("Сеты $sets")
-                            event.tennisGamesScore?.takeIf { it.isNotBlank() }?.let {
-                                if (isNotEmpty()) append(" · ")
-                                append(it)
-                            }
-                            if (isEmpty()) append("Счёт пока недоступен")
-                        }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(home, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f), maxLines = 2)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (event.sport == "Теннис") {
+                        Text(
+                            if (hasScore) homeScore + " : " + awayScore else "0 : 0",
+                            color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                        )
+                        Text("СЕТЫ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     } else {
-                        listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }
+                        Text(
+                            if (hasScore) homeScore + " : " + awayScore else "0 : 0",
+                            color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold
+                        )
+                        if (scheduled) Text("Матч ещё не начался", color = Muted, fontSize = 8.sp)
                     }
-                    Text(scoreText, color = Accent, fontWeight = FontWeight.Bold)
-                    Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
-            } else {
-                Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(away, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f), maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
-            Text("${if (isResult) "Дата матча" else "Начало"}: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
-            Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
-            BetBoomOddsBlock(event, compact = true)
+            if (event.sport == "Теннис") {
+                Surface(
+                    color = Color(0xFF151C23),
+                    shape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: if (scheduled) "Матч ещё не начался" else "0 : 0",
+                        color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
+            Text((if (isResult) "Дата матча" else "Начало") + ": " + EventDateFormatter.format(event.startTime),
+                color = Muted, fontSize = 10.sp)
+            if (showOdds) BetBoomOddsBlock(event, compact = true)
         }
     }
 }
@@ -384,5 +442,50 @@ fun SectionCard(title: String, subtitle: String, tag: String) {
             Text(subtitle, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             Text(tag.uppercase(), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    autoRefreshEnabled: Boolean, onAutoRefreshChange: (Boolean) -> Unit,
+    refreshIntervalSeconds: Int, onRefreshIntervalChange: (Int) -> Unit,
+    showOdds: Boolean, onShowOddsChange: (Boolean) -> Unit, onRefreshNow: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Настройки приложения", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Автоматическое обновление", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Работает, пока приложение открыто.", color = Muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = autoRefreshEnabled, onCheckedChange = onAutoRefreshChange)
+                }
+                Text("Интервал обновления", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(60, 120, 300).forEach { seconds ->
+                        FilterChip(selected = refreshIntervalSeconds == seconds, onClick = { onRefreshIntervalChange(seconds) },
+                            label = { Text("${seconds / 60} мин.") },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF263B32), selectedLabelColor = Accent, labelColor = Muted))
+                    }
+                }
+                Divider(color = Muted.copy(alpha = 0.2f))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Показывать коэффициенты", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("В карточках матчей и аналитике.", color = Muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = showOdds, onCheckedChange = onShowOddsChange)
+                }
+                Button(onClick = onRefreshNow, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B32))) {
+                    Text("Обновить данные сейчас", color = Accent)
+                }
+            }
+        }
+        SectionCard("Данные и аналитика",
+            "Основной источник — SPORT MASTER AI Backend, ESPN — резервный. Коэффициенты показываются только при совпадении события с линией BetBoom. Модель футбола и хоккея экспериментальная; историческая проверка ограничена матчами, сохранёнными на устройстве. Теннисная модель ещё не реализована.",
+            "Информация")
+        Text("Настройки сохраняются на этом устройстве.", color = Muted, fontSize = 10.sp)
     }
 }
