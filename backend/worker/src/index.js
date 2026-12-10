@@ -231,7 +231,10 @@ function normalizedTeamName(value) {
 }
 
 export function normalizeBetBoomMatches(payload) {
-  const matches = Array.isArray(payload?.matches) ? payload.matches : [];
+  if (!Array.isArray(payload?.matches)) {
+    throw new Error("API-Sport.ru returned an unexpected response: matches is not an array");
+  }
+  const matches = payload.matches;
   return matches.map((match) => {
     const betBoomOdds = match?.oddsBk?.betboom;
     const startTimestamp = Number(match?.startTimestamp);
