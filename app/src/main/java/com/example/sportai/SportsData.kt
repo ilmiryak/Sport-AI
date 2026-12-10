@@ -129,6 +129,8 @@ fun parseBetBoomOdds(raw: String?): BetBoomOdds? = runCatching {
 
 interface SportsDataSource {
     val sourceName: String
+    /** Primary sources should be used immediately when they already have usable upcoming events. */
+    val isPrimary: Boolean get() = false
     suspend fun load(sport: String): FeedResult
     fun invalidateCache(sport: String) = Unit
 }
