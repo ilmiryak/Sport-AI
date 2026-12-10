@@ -9,7 +9,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
     context,
     "sport_master.db",
     null,
-    1
+    3
 ) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -26,6 +26,8 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                 home_score TEXT,
                 away_score TEXT,
                 source TEXT NOT NULL,
+                betboom_odds_json TEXT,
+                tennis_games_score TEXT,
                 saved_at INTEGER NOT NULL
             )
             """.trimIndent()
@@ -34,7 +36,12 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Keep existing records when the database schema is extended in future versions.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE events ADD COLUMN betboom_odds_json TEXT")
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE events ADD COLUMN tennis_games_score TEXT")
+        }
     }
 
     fun saveEvents(events: List<SportEvent>) {
@@ -55,6 +62,8 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                     put("home_score", event.homeScore)
                     put("away_score", event.awayScore)
                     put("source", event.source)
+                    put("betboom_odds_json", event.betBoomOddsJson)
+                    put("tennis_games_score", event.tennisGamesScore)
                     put("saved_at", System.currentTimeMillis())
                 }
                 db.insertWithOnConflict("events", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -71,7 +80,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             "events",
             arrayOf(
                 "id", "sport", "league", "name", "start_time", "status",
-                "home_name", "away_name", "home_score", "away_score", "source"
+                "home_name", "away_name", "home_score", "away_score", "source", "betboom_odds_json", "tennis_games_score"
             ),
             "sport = ?",
             arrayOf(sport),
@@ -93,7 +102,9 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                         awayName = cursor.getString(7),
                         homeScore = cursor.getString(8),
                         awayScore = cursor.getString(9),
-                        source = cursor.getString(10)
+                        source = cursor.getString(10),
+                        betBoomOddsJson = cursor.getString(11),
+                        tennisGamesScore = cursor.getString(12)
                     )
                 )
             }

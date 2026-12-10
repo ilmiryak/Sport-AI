@@ -9,13 +9,14 @@ Cloudflare Worker that exposes normalized sports snapshots and refreshes provide
 - `GET /v1/events?sport=tennis`
 - `GET /v1/events?sport=hockey`
 
-The response shape matches the Android app's `FeedResult` / `SportEvent` fields: `events`, `source`, `updatedAt`, `message`.
+The response shape matches the Android app's `FeedResult` / `SportEvent` fields: `events`, `source`, `updatedAt`, `message`. When an exact team-name pair and start-time match is found, an event may also contain `betBoomOdds` from API-Sport.ru.
 
 ## Provider schedule and quota protection
 
 A Cron Trigger runs every 30 minutes.
 - SportAPI.ai: football fixtures for UTC today and tomorrow; NHL games for UTC today and tomorrow (four calls per run, at most 192/day).
 - Live Tennis API: alternates live and upcoming match lists (one call per run, at most 48/day). This is intentionally conservative against the FREE plan's 100-call daily cap; each status is refreshed about hourly.
+- API-Sport.ru BetBoom odds: three calls (football, ice hockey, tennis) every two hours, at most 36/day. The Worker requests only BetBoom odds for today and tomorrow, caches them in KV, and attaches odds only when both teams and kickoff time match an existing event. This uses the separate 100-calls/day trial quota without spending it on every Android refresh.
 - Snapshots are kept in KV for up to six hours. Failed provider calls do not erase the last known tennis snapshot.
 
 No provider key belongs in Android or source control. Add keys with Wrangler secrets only.
@@ -29,6 +30,7 @@ No provider key belongs in Android or source control. Add keys with Wrangler sec
 5. Add secrets:
    - `npx wrangler secret put SPORTAPI_KEY`
    - `npx wrangler secret put LIVETENNISAPI_KEY`
+   - `npx wrangler secret put APISPORT_API_KEY` (API-Sport.ru key; keep it in Cloudflare secrets only)
 6. Run `npm test`.
 7. Deploy with `npx wrangler deploy`.
 8. Check `/health`, then `/v1/events?sport=football`.

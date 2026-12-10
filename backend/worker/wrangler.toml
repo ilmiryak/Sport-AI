@@ -2,9 +2,14 @@ name = "sport-ai"
 main = "src/index.js"
 compatibility_date = "2026-12-08"
 
+# Enable Cloudflare Worker Preview URLs for pull requests.
+preview_urls = true
+
+# Production KV plus an isolated local/remote preview namespace.
 [[kv_namespaces]]
 binding = "SPORT_DATA"
 id = "a05c1fc83e9e486b9c802130d1e5e85d"
+preview_id = "8125d7a779384fe0a79cfbc7d1ce1f2e"
 
 [[d1_databases]]
 binding = "DB"
@@ -17,3 +22,6 @@ enabled = true
 
 [triggers]
 crons = ["*/30 * * * *"]
+
+# Required by Wrangler v4 for the Preview deployment command.
+[previews]

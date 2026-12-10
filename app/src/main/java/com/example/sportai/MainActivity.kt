@@ -312,7 +312,20 @@ fun EventCard(event: SportEvent, isResult: Boolean = false) {
             if (event.homeName.isNotBlank() || event.awayName.isNotBlank()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text((if (event.sport == "Теннис") "Сеты " else "") + listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }, color = Accent, fontWeight = FontWeight.Bold)
+                    val scoreText = if (event.sport == "Теннис") {
+                        buildString {
+                            val sets = listOfNotNull(event.homeScore, event.awayScore).joinToString(":")
+                            if (sets.isNotBlank()) append("Сеты $sets")
+                            event.tennisGamesScore?.takeIf { it.isNotBlank() }?.let {
+                                if (isNotEmpty()) append(" · ")
+                                append(it)
+                            }
+                            if (isEmpty()) append("Счёт пока недоступен")
+                        }
+                    } else {
+                        listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "—" }
+                    }
+                    Text(scoreText, color = Accent, fontWeight = FontWeight.Bold)
                     Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
             } else {
@@ -320,9 +333,40 @@ fun EventCard(event: SportEvent, isResult: Boolean = false) {
             }
             Text("${if (isResult) "Дата матча" else "Начало"}: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
             Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
+            BetBoomOddsPreview(event)
         }
     }
 }
+
+@Composable
+private fun BetBoomOddsPreview(event: SportEvent) {
+    val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
+    val oddsFresh = isBetBoomOddsFresh(odds?.updatedAt)
+    val activeMarkets = odds
+        ?.takeIf { it.isBettingActive && oddsFresh }
+        ?.markets
+        ?.filterNot { it.suspended }
+        .orEmpty()
+    val resultMarket = activeMarkets.firstOrNull {
+        it.key in setOf("match_result", "full_time_result", "result")
+    }
+    val prices = resultMarket?.selections.orEmpty().mapNotNull { selection ->
+        selection.factor?.let { "${selection.label}: ${formatOdds(it)}" }
+    }
+    if (odds != null && odds.markets.isNotEmpty()) {
+        val summary = when {
+            !oddsFresh -> "коэффициенты устарели"
+            !odds.isBettingActive -> "приём ставок приостановлен"
+            activeMarkets.isEmpty() -> "нет доступных открытых рынков"
+            prices.isNotEmpty() -> prices.joinToString(" · ")
+            else -> "доступно рынков: ${activeMarkets.size}"
+        }
+        Text("BetBoom: $summary", color = if (oddsFresh && odds.isBettingActive && activeMarkets.isNotEmpty()) Accent else Color(0xFFFFC857), fontSize = 11.sp)
+    }
+}
+
+internal fun formatOdds(value: Double): String =
+    String.format(java.util.Locale("ru", "RU"), "%.2f", value)
 
 @Composable
 fun SectionCard(title: String, subtitle: String, tag: String) {

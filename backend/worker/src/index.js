@@ -21,7 +21,7 @@ function list(payload) {
 function text(value, fallback = "") {
   return value == null ? fallback : String(value);
 }
-function eventBase({ id, providerEventId, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, source }) {
+function eventBase({ id, providerEventId, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, tennisGamesScore, source }) {
   if (!id || !homeName || !awayName) return null;
   return {
     id: String(id),
@@ -35,6 +35,7 @@ function eventBase({ id, providerEventId, sport, league, startTime, status, home
     awayName: text(awayName),
     homeScore: homeScore == null ? null : text(homeScore),
     awayScore: awayScore == null ? null : text(awayScore),
+    tennisGamesScore: tennisGamesScore == null ? null : text(tennisGamesScore),
     source,
   };
 }
@@ -61,6 +62,15 @@ export function isFinalKhlStatus(status) {
 
 export function isFinalTennisStatus(status) {
   return String(status ?? "").trim().toLowerCase() === "completed";
+}
+
+const TENNIS_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+
+export function shouldRunTennisRefresh(lastAttemptAt, now = Date.now()) {
+  const lastAttempt = Date.parse(String(lastAttemptAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(nowMs)) return true;
+  return nowMs - lastAttempt >= TENNIS_REFRESH_INTERVAL_MS;
 }
 
 // Validate the documented Live Tennis archive score shape without flattening sets/games.
@@ -143,8 +153,16 @@ export function normalizeKhl(payload) {
 export function normalizeTennis(payload) {
   return list(payload).map((m) => {
     const sets = m.score?.sets;
+    const games = m.score?.games;
+    const tennisGamesScore = Array.isArray(games) && games.length === 2 &&
+      Array.isArray(games[0]) && Array.isArray(games[1]) &&
+      games[0].length > 0 && games[0].length === games[1].length &&
+      [...games[0], ...games[1]].every((value) => Number.isInteger(Number(value)) && Number(value) >= 0)
+      ? games[0].map((homeGames, index) => `${homeGames}-${games[1][index]}`).join(", ")
+      : null;
     return eventBase({
       id: `livetennis-${m.id}`,
+      providerEventId: m.id,
       sport: SPORTS.tennis,
       league: m.tournament,
       startTime: m.scheduled_time || m.live_at,
@@ -153,6 +171,7 @@ export function normalizeTennis(payload) {
       awayName: m.players?.p2?.name,
       homeScore: Array.isArray(sets) ? sets[0] : null,
       awayScore: Array.isArray(sets) ? sets[1] : null,
+      tennisGamesScore,
       source: "Live Tennis API",
     });
   }).filter(Boolean);
@@ -171,11 +190,158 @@ async function providerJson(url, key, headerName) {
     headers: { [headerName]: key, accept: "application/json" },
     signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw new Error(`Provider HTTP ${response.status}`);
-  const body = await response.json();
-  if (body?.success === false || body?.error) throw new Error(providerErrorMessage(body.error));
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    // Keep the HTTP status as the primary diagnostic when a provider sends non-JSON.
+  }
+  if (!response.ok) {
+    const detail = body?.detail || body?.message || body?.error;
+    const message = detail ? providerErrorMessage(detail) : response.statusText;
+    throw new Error(`Provider HTTP ${response.status}${message ? `: ${message}` : ""}`);
+  }
+  if (body?.success === false || body?.error) {
+    throw new Error(text(body?.detail, providerErrorMessage(body.error)));
+  }
   return body;
 }
+
+const BETBOOM_SPORT_SLUGS = {
+  football: "football",
+  tennis: "tennis",
+  hockey: "ice-hockey",
+};
+const BETBOOM_REFRESH_INTERVAL_MS = 2 * 60 * 60 * 1000;
+
+export function shouldRunBetBoomRefresh(lastAttemptAt, now = Date.now()) {
+  const lastAttempt = Date.parse(String(lastAttemptAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(lastAttempt) || !Number.isFinite(nowMs)) return true;
+  return nowMs - lastAttempt >= BETBOOM_REFRESH_INTERVAL_MS;
+}
+
+const BETBOOM_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+
+export function isBetBoomSnapshotFresh(updatedAt, now = Date.now()) {
+  const updated = Date.parse(String(updatedAt ?? ""));
+  const nowMs = typeof now === "number" ? now : Date.parse(String(now));
+  if (!Number.isFinite(updated) || !Number.isFinite(nowMs)) return false;
+  const age = nowMs - updated;
+  return age >= 0 && age <= BETBOOM_MAX_AGE_MS;
+}
+
+function teamNameVariants(team) {
+  if (typeof team === "string") return [team];
+  if (!team || typeof team !== "object") return [];
+  return [
+    team.name,
+    team.fullName,
+    team.translations?.ru,
+    team.translations?.en,
+  ].filter((value) => typeof value === "string" && value.trim());
+}
+
+function normalizedTeamName(value) {
+  return String(value ?? "").normalize("NFKD").toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+export function normalizeBetBoomMatches(payload) {
+  if (!Array.isArray(payload?.matches)) {
+    throw new Error("API-Sport.ru returned an unexpected response: matches is not an array");
+  }
+  const matches = payload.matches;
+  return matches.map((match) => {
+    const betBoomOdds = match?.oddsBk?.betboom;
+    const startTimestamp = Number(match?.startTimestamp);
+    const homeNames = teamNameVariants(match?.homeTeam);
+    const awayNames = teamNameVariants(match?.awayTeam);
+    if (!betBoomOdds || !Number.isFinite(startTimestamp) || !homeNames.length || !awayNames.length) return null;
+    return {
+      id: text(match.id),
+      startTimestamp,
+      homeNames,
+      awayNames,
+      betBoomOdds,
+    };
+  }).filter((match) => match && match.id);
+}
+
+function namesMatch(event, match) {
+  const eventHome = normalizedTeamName(event.homeName);
+  const eventAway = normalizedTeamName(event.awayName);
+  if (!eventHome || !eventAway) return false;
+  const homeNames = match.homeNames.map(normalizedTeamName);
+  const awayNames = match.awayNames.map(normalizedTeamName);
+  // BetBoom markets are side-specific. Never attach odds when provider sides are reversed:
+  // doing so would silently label player/team 1 prices as player/team 2 prices.
+  return homeNames.includes(eventHome) && awayNames.includes(eventAway);
+}
+
+export function mergeBetBoomOdds(events = [], oddsMatches = []) {
+  return events.map((event) => {
+    const eventTime = Date.parse(String(event.startTime ?? ""));
+    if (!Number.isFinite(eventTime)) return event;
+    const candidates = oddsMatches.filter((match) =>
+      namesMatch(event, match) && Math.abs(match.startTimestamp - eventTime) <= 3 * 60 * 60 * 1000
+    );
+    if (candidates.length !== 1) return event;
+    return { ...event, betBoomOdds: candidates[0].betBoomOdds };
+  });
+}
+
+async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
+  if (!env.APISPORT_API_KEY || !env.SPORT_DATA) return;
+  const checkedAt = new Date(scheduledTime).toISOString();
+  try {
+    const lastAttemptAt = await env.SPORT_DATA.get("meta:betboom:last-attempt-at");
+    if (!shouldRunBetBoomRefresh(lastAttemptAt, Date.parse(checkedAt))) return;
+    await env.SPORT_DATA.put("meta:betboom:last-attempt-at", checkedAt, { expirationTtl: 10800 });
+    const dateFrom = moscowDate(0);
+    const dateTo = moscowDate(1);
+    const results = await Promise.allSettled(Object.entries(BETBOOM_SPORT_SLUGS).map(async ([sport, slug]) => {
+      const params = new URLSearchParams({
+        date_from: dateFrom,
+        date_to: dateTo,
+        with_bk_odds: "true",
+        bookmaker_ids: "betboom",
+        view: "odds",
+        exclude_amateur: "true",
+        tz: "Europe/Moscow",
+      });
+      const payload = await providerJson(
+        `https://api.api-sport.ru/v2/${slug}/matches?${params.toString()}`,
+        env.APISPORT_API_KEY,
+        "Authorization"
+      );
+      const matches = normalizeBetBoomMatches(payload);
+      await env.SPORT_DATA.put(`odds:${sport}`, JSON.stringify({
+        matches,
+        source: "API-Sport.ru · BetBoom",
+        updatedAt: checkedAt,
+        message: null,
+      }), { expirationTtl: 21600 });
+      return { sport, count: matches.length };
+    }));
+    const failures = results.filter((result) => result.status === "rejected")
+      .map((result) => providerErrorMessage(result.reason));
+    await env.SPORT_DATA.put("meta:betboom:last-status", JSON.stringify({
+      ok: failures.length === 0,
+      checkedAt,
+      updated: results.filter((result) => result.status === "fulfilled").map((result) => result.value),
+      errors: failures,
+    }), { expirationTtl: 21600 });
+  } catch (error) {
+    await env.SPORT_DATA.put("meta:betboom:last-status", JSON.stringify({
+      ok: false,
+      checkedAt,
+      errors: [providerErrorMessage(error)],
+    }), { expirationTtl: 21600 });
+  }
+}
+
 
 // Optional, explicitly disabled-by-default durable archive. Uses only results already fetched.
 async function archiveFeedIfEnabled(env, events) {
@@ -235,6 +401,17 @@ async function persistDailySnapshot(env, sport, freshEvents, successfulDates, er
 function utcDate(offsetDays = 0) {
   const date = new Date(Date.now() + offsetDays * 86400000);
   return date.toISOString().slice(0, 10);
+}
+
+function moscowDate(offsetDays = 0) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(Date.now() + offsetDays * 86400000));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 async function refreshFootball(env) {
@@ -338,21 +515,63 @@ async function refreshKhl(env) {
 }
 
 async function refreshTennis(env, scheduledTime) {
-  if (!env.LIVETENNISAPI_KEY) return;
   // Alternate live and upcoming lists to stay below the FREE 100-calls/day quota.
   const status = new Date(scheduledTime).getUTCMinutes() < 30 ? "live" : "upcoming";
+  const checkedAt = new Date(scheduledTime).toISOString();
+  const statusKey = "events:tennis:status";
+  const saveStatus = async (value) => {
+    if (env.SPORT_DATA) {
+      await env.SPORT_DATA.put(statusKey, JSON.stringify(value), { expirationTtl: 21600 });
+    }
+  };
+
+  if (!env.SPORT_DATA) {
+    console.error("Tennis refresh failed: KV binding SPORT_DATA is not configured");
+    return;
+  }
+  if (!env.LIVETENNISAPI_KEY) {
+    await saveStatus({
+      ok: false, configured: false, requestedStatus: status, checkedAt,
+      eventCount: null, error: "Preview secret LIVETENNISAPI_KEY is not configured",
+    });
+    console.error("Tennis refresh skipped: LIVETENNISAPI_KEY is not configured");
+    return;
+  }
+
+  // One shared throttle protects the free-plan quota from repeated manual refreshes.
+  const lastAttemptAt = await env.SPORT_DATA.get("meta:tennis:last-attempt-at");
+  if (!shouldRunTennisRefresh(lastAttemptAt, Date.parse(checkedAt))) {
+    console.log("Tennis refresh skipped: minimum interval has not elapsed");
+    return;
+  }
+  await env.SPORT_DATA.put("meta:tennis:last-attempt-at", checkedAt, { expirationTtl: 7200 });
+
   const url = `https://api.livetennisapi.com/api/public/v1/matches?status=${status}&limit=200`;
   try {
     const payload = await providerJson(url, env.LIVETENNISAPI_KEY, "X-API-Key");
+    if (!Array.isArray(payload?.data)) {
+      throw new Error("Live Tennis API returned an unexpected response: data is not an array");
+    }
     const events = normalizeTennis(payload);
-    if (!env.SPORT_DATA) throw new Error("KV binding SPORT_DATA is not configured");
-    const snapshot = { events, source: "Live Tennis API", updatedAt: new Date().toISOString(), message: null };
+    const snapshot = {
+      events, source: "Live Tennis API", updatedAt: checkedAt,
+      message: events.length ? null : "Live Tennis API ответил успешно, но матчей в выбранной категории сейчас нет.",
+    };
     await env.SPORT_DATA.put(`events:tennis:${status}`, JSON.stringify(snapshot), { expirationTtl: 21600 });
+    await saveStatus({
+      ok: true, configured: true, requestedStatus: status, checkedAt,
+      eventCount: events.length, providerTotal: Number.isFinite(payload?.meta?.total) ? payload.meta.total : null,
+      error: null,
+    });
+    console.log("Tennis refresh completed", JSON.stringify({ status, eventCount: events.length }));
   } catch (error) {
     const message = error?.message || "ошибка Live Tennis API";
-    const previous = env.SPORT_DATA ? await env.SPORT_DATA.get(`events:tennis:${status}`, "json") : null;
-    // Keep the previous snapshot untouched. Rewriting it here would extend its TTL
-    // and make old tennis data appear current during a prolonged provider outage.
+    await saveStatus({
+      ok: false, configured: true, requestedStatus: status, checkedAt,
+      eventCount: null, error: message,
+    });
+    console.error("Tennis refresh failed", JSON.stringify({ status, error: message }));
+    // Preserve the last good snapshot and its original TTL after provider failures.
   }
 }
 
@@ -380,13 +599,14 @@ export default {
         refreshHockey(env),
         refreshKhl(env),
         refreshTennis(env, Date.now()),
+        refreshBetBoomOdds(env, Date.now()),
       ];
       ctx.waitUntil(Promise.allSettled(tasks));
       return json({ status: "refresh_started", message: "Обновление данных запущено." }, 202);
     }
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
     if (url.pathname === "/health") {
-      return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA) });
+      return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA), betBoomConfigured: Boolean(env.APISPORT_API_KEY) });
     }
     if (url.pathname === "/v1/events") {
       const sport = url.searchParams.get("sport");
@@ -394,18 +614,30 @@ export default {
       if (!env.SPORT_DATA) return json({ error: "storage_not_configured" }, 503);
       let snapshot;
       if (sport === "tennis") {
-        const [live, upcoming] = await Promise.all([
+        const [live, upcoming, tennisStatus] = await Promise.all([
           env.SPORT_DATA.get("events:tennis:live", "json"),
           env.SPORT_DATA.get("events:tennis:upcoming", "json"),
+          env.SPORT_DATA.get("events:tennis:status", "json"),
         ]);
         const parts = [live, upcoming].filter(Boolean);
-        if (parts.length) {
+        if (parts.length || tennisStatus) {
           snapshot = {
             events: [...new Map(parts.flatMap((part) => part.events || []).map((event) => [event.id, event])).values()]
               .sort((a, b) => a.startTime.localeCompare(b.startTime)),
             source: "Live Tennis API",
             updatedAt: parts.map((part) => part.updatedAt).sort().at(-1) || "—",
-            message: parts.map((part) => part.message).filter(Boolean).join("; ") || null,
+            message: [
+              ...parts.map((part) => part.message).filter(Boolean),
+              ...(tennisStatus && !tennisStatus.ok && tennisStatus.error ? [`Ошибка обновления тенниса: ${tennisStatus.error}`] : []),
+            ].join("; ") || null,
+            tennisStatus: tennisStatus ? {
+              ok: tennisStatus.ok,
+              configured: tennisStatus.configured,
+              requestedStatus: tennisStatus.requestedStatus,
+              checkedAt: tennisStatus.checkedAt,
+              eventCount: tennisStatus.eventCount,
+              error: tennisStatus.error || null,
+            } : null,
           };
         }
       } else if (sport === "hockey") {
@@ -442,6 +674,17 @@ export default {
         snapshot = await env.SPORT_DATA.get(`events:${sport}`, "json");
       }
       if (!snapshot) return json({ events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." }, 200);
+      if (snapshot?.events?.length) {
+        const oddsSnapshot = await env.SPORT_DATA.get(`odds:${sport}`, "json");
+        if (oddsSnapshot?.matches?.length && isBetBoomSnapshotFresh(oddsSnapshot.updatedAt)) {
+          snapshot = {
+            ...snapshot,
+            events: mergeBetBoomOdds(snapshot.events, oddsSnapshot.matches),
+            oddsSource: oddsSnapshot.source || "API-Sport.ru · BetBoom",
+            oddsUpdatedAt: oddsSnapshot.updatedAt,
+          };
+        }
+      }
       return json(snapshot, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
     }
     return json({ error: "not_found" }, 404);
@@ -453,6 +696,7 @@ export default {
       refreshHockey(env),
       ...(isKhlScheduledRefreshDue(controller.scheduledTime) ? [refreshKhl(env)] : []),
       refreshTennis(env, controller.scheduledTime),
+      ...(new Date(controller.scheduledTime).getUTCMinutes() === 0 ? [refreshBetBoomOdds(env, controller.scheduledTime)] : []),
     ];
     ctx.waitUntil(Promise.allSettled(tasks));
   },
