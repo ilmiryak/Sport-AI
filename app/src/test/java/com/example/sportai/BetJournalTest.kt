@@ -11,6 +11,7 @@ class BetJournalTest {
         stake: Double = 100.0
     ) = BetRecord(
         eventId = "event-1",
+        eventStartTime = "2026-12-11T18:00:00Z",
         sport = "Футбол",
         league = "Test League",
         homeName = "Home",
