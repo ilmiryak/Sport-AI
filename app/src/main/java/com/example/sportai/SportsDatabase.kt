@@ -63,27 +63,26 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             db.execSQL("ALTER TABLE events ADD COLUMN tennis_games_score TEXT")
         }
         if (oldVersion < 4) {
-                    db.execSQL(
-                        """
-                        CREATE TABLE bets (
-                            id TEXT PRIMARY KEY NOT NULL,
-                            event_id TEXT NOT NULL,
-                            sport TEXT NOT NULL,
-                            league TEXT NOT NULL,
-                            home_name TEXT NOT NULL,
-                            away_name TEXT NOT NULL,
-                            market TEXT NOT NULL,
-                            selection TEXT NOT NULL,
-                            odds REAL NOT NULL,
-                            stake REAL NOT NULL,
-                            placed_at INTEGER NOT NULL,
-                            status TEXT NOT NULL,
-                            settled_at INTEGER
-                        )
-                        """.trimIndent()
-                    )
-                    db.execSQL("CREATE INDEX index_bets_placed_at ON bets(placed_at)")
-            
+            db.execSQL(
+                """
+                CREATE TABLE bets (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    event_id TEXT NOT NULL,
+                    sport TEXT NOT NULL,
+                    league TEXT NOT NULL,
+                    home_name TEXT NOT NULL,
+                    away_name TEXT NOT NULL,
+                    market TEXT NOT NULL,
+                    selection TEXT NOT NULL,
+                    odds REAL NOT NULL,
+                    stake REAL NOT NULL,
+                    placed_at INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    settled_at INTEGER
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_bets_placed_at ON bets(placed_at)")
         }
     }
 
