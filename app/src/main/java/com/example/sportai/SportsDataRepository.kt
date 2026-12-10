@@ -39,9 +39,13 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
             mergedEvents[key] = if (existing == null) event else {
                 val sameSides = normalizeParticipant(existing.homeName) == normalizeParticipant(event.homeName) &&
                     normalizeParticipant(existing.awayName) == normalizeParticipant(event.awayName)
+                val incomingTennisScoreIsRicher =
+                    event.sport.equals("Теннис", ignoreCase = true) &&
+                        !event.tennisGamesScore.isNullOrBlank() &&
+                        existing.tennisGamesScore.isNullOrBlank()
                 existing.copy(
-                    homeScore = existing.homeScore ?: event.homeScore,
-                    awayScore = existing.awayScore ?: event.awayScore,
+                    homeScore = if (incomingTennisScoreIsRicher) event.homeScore else existing.homeScore ?: event.homeScore,
+                    awayScore = if (incomingTennisScoreIsRicher) event.awayScore else existing.awayScore ?: event.awayScore,
                     // Odds are side-specific: never transfer them across reversed home/away order.
                     betBoomOddsJson = existing.betBoomOddsJson ?: event.betBoomOddsJson.takeIf { sameSides },
                     tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore
