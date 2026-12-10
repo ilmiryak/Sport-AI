@@ -12,7 +12,7 @@ The production Worker collects:
 
 The Worker refreshes feeds on a scheduled Cloudflare Cron trigger. Football and NHL are refreshed on the schedule; tennis requests alternate between live and upcoming to respect the provider quota; KHL is refreshed hourly; BetBoom odds refresh every two hours. Data is cached in Cloudflare KV. Provider credentials remain server-side.
 
-The Android app stores events it has received in a local SQLite database. Its team-form screen reports descriptive results from up to 10 saved completed matches. BetBoom probabilities are bookmaker-implied values normalized to remove the proportional margin; they are not an independent model prediction. Stale or suspended odds may remain visible with a warning and must not be treated as a current offer.
+The Android app stores events it has received in a local SQLite database. Refreshes merge new snapshots with saved records so a partial or regressed provider response does not erase previously known final scores, odds or tennis set scores. A previously completed result is not downgraded by a later scheduled/live snapshot. Its team-form screen reports descriptive results from up to 10 saved completed matches. BetBoom probabilities are bookmaker-implied values normalized to remove the proportional margin; they are not an independent model prediction. Stale or suspended odds may remain visible with a warning and must not be treated as a current offer.
 
 A separate D1 database and read-only Excel-compatible export are configured. **Automatic D1 archive writing remains disabled.** The export includes only records already present in D1; it does not backfill history. Tennis archival is not enabled.
 

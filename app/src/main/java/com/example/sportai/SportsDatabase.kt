@@ -49,7 +49,8 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         val db = writableDatabase
         db.beginTransaction()
         try {
-            events.forEach { event ->
+            events.forEach { incoming ->
+                val event = mergePersistedEvent(findStoredEvent(db, incoming.id), incoming)
                 val values = ContentValues().apply {
                     put("id", event.id)
                     put("sport", event.sport)
@@ -71,6 +72,40 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+    }
+
+    private fun findStoredEvent(db: SQLiteDatabase, id: String): SportEvent? {
+        return db.query(
+            "events",
+            arrayOf(
+                "id", "sport", "league", "name", "start_time", "status",
+                "home_name", "away_name", "home_score", "away_score", "source",
+                "betboom_odds_json", "tennis_games_score"
+            ),
+            "id = ?",
+            arrayOf(id),
+            null,
+            null,
+            null,
+            "1"
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            SportEvent(
+                id = cursor.getString(0),
+                sport = cursor.getString(1),
+                league = cursor.getString(2),
+                name = cursor.getString(3),
+                startTime = cursor.getString(4),
+                status = cursor.getString(5),
+                homeName = cursor.getString(6),
+                awayName = cursor.getString(7),
+                homeScore = cursor.getString(8),
+                awayScore = cursor.getString(9),
+                source = cursor.getString(10),
+                betBoomOddsJson = cursor.getString(11),
+                tennisGamesScore = cursor.getString(12)
+            )
         }
     }
 

@@ -445,3 +445,36 @@ internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): 
         emptyList()
     }
 }
+
+/**
+ * A later feed snapshot may omit scores or optional details that were present
+ * in an earlier snapshot. Keep known results and details instead of erasing
+ * the device's local match history during a refresh.
+ */
+internal fun mergePersistedEvent(existing: SportEvent?, incoming: SportEvent): SportEvent {
+    if (existing == null) return incoming
+    val existingIsCompleted = MatchStatus.isCompleted(existing)
+    val incomingIsCompleted = MatchStatus.isCompleted(incoming)
+    val incomingRegressesCompletedResult = existingIsCompleted && !incomingIsCompleted
+    return incoming.copy(
+        league = incoming.league.takeIf { it.isNotBlank() } ?: existing.league,
+        name = incoming.name.takeIf { it.isNotBlank() } ?: existing.name,
+        startTime = incoming.startTime.takeIf { it.isNotBlank() } ?: existing.startTime,
+        status = when {
+            incomingRegressesCompletedResult -> existing.status
+            incoming.status.isBlank() -> existing.status
+            else -> incoming.status
+        },
+        homeName = incoming.homeName.takeIf { it.isNotBlank() } ?: existing.homeName,
+        awayName = incoming.awayName.takeIf { it.isNotBlank() } ?: existing.awayName,
+        homeScore = if (incomingRegressesCompletedResult) existing.homeScore
+            else incoming.homeScore?.takeIf { it.isNotBlank() } ?: existing.homeScore,
+        awayScore = if (incomingRegressesCompletedResult) existing.awayScore
+            else incoming.awayScore?.takeIf { it.isNotBlank() } ?: existing.awayScore,
+        source = incoming.source.takeIf { it.isNotBlank() } ?: existing.source,
+        betBoomOddsJson = if (incomingRegressesCompletedResult) existing.betBoomOddsJson
+            else incoming.betBoomOddsJson?.takeIf { it.isNotBlank() } ?: existing.betBoomOddsJson,
+        tennisGamesScore = if (incomingRegressesCompletedResult) existing.tennisGamesScore
+            else incoming.tennisGamesScore?.takeIf { it.isNotBlank() } ?: existing.tennisGamesScore
+    )
+}
