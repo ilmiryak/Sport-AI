@@ -320,9 +320,32 @@ fun EventCard(event: SportEvent, isResult: Boolean = false) {
             }
             Text("${if (isResult) "Дата матча" else "Начало"}: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
             Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
+            BetBoomOddsPreview(event)
         }
     }
 }
+
+@Composable
+private fun BetBoomOddsPreview(event: SportEvent) {
+    val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
+    val resultMarket = odds?.markets?.firstOrNull {
+        it.key in setOf("match_result", "full_time_result", "result")
+    }
+    val prices = resultMarket?.selections.orEmpty().mapNotNull { selection ->
+        selection.factor?.let { "${selection.label}: ${formatOdds(it)}" }
+    }
+    if (odds != null && odds.markets.isNotEmpty()) {
+        val summary = when {
+            !odds.isBettingActive -> "приём ставок приостановлен"
+            prices.isNotEmpty() -> prices.joinToString(" · ")
+            else -> "доступно рынков: ${odds.markets.size}"
+        }
+        Text("BetBoom: $summary", color = if (odds.isBettingActive) Accent else Color(0xFFFFC857), fontSize = 11.sp)
+    }
+}
+
+internal fun formatOdds(value: Double): String =
+    String.format(java.util.Locale("ru", "RU"), "%.2f", value)
 
 @Composable
 fun SectionCard(title: String, subtitle: String, tag: String) {
