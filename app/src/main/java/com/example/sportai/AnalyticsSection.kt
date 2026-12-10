@@ -33,6 +33,7 @@ fun LazyListScope.AnalyticsSection(
         .distinctBy { it.lowercase() }
         .take(8)
     val oddsEvents = sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20)
+    val backtest = remember(sportEvents, selectedSport) { MatchPredictionBacktest.evaluate(sportEvents, selectedSport) }
     val predictionEvents = if (selectedSport == "Теннис") emptyList() else sportEvents.filter { event ->
         !MatchStatus.isCompleted(event) &&
             !MatchStatus.isUnavailable(event) &&
@@ -84,8 +85,12 @@ fun LazyListScope.AnalyticsSection(
     item {
         AnalyticsInfoCard(
             if (selectedSport == "Теннис") "Теннис: статистика формы" else "Экспериментальная оценка матча",
-            if (selectedSport == "Теннис") "Для тенниса пока показывается только описательная статистика сохранённых результатов. Отдельная модель теннисных матчей ещё не реализована." else "Для футбола и хоккея используется простая пуассоновская модель на основе последних завершённых матчей. Нужны минимум 5 матчей с полным счётом для каждой команды. Модель не откалибрована и ещё не прошла исторический бэктест; это исследовательская оценка, а не проверенный прогноз."
+            if (selectedSport == "Теннис") "Для тенниса пока показывается только описательная статистика сохранённых результатов. Отдельная модель теннисных матчей ещё не реализована." else "Для футбола и хоккея используется простая пуассоновская модель на основе последних завершённых матчей. Нужны минимум 5 матчей с полным счётом для каждой команды. Результаты ниже проверяются на сохранённой истории без использования будущих матчей. Модель не откалибрована и остаётся экспериментальной."
         )
+    }
+
+    if (selectedSport != "Теннис") {
+        item { MatchBacktestCard(backtest) }
     }
 
     if (selectedSport != "Теннис" && predictionEvents.isEmpty()) {
@@ -219,6 +224,51 @@ private fun MatchPredictionCard(event: SportEvent, assessment: MatchPredictionAs
                     fontSize = 10.sp
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MatchBacktestCard(summary: MatchBacktestSummary) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("Историческая проверка модели", color = Color.White, fontWeight = FontWeight.SemiBold)
+            if (summary.evaluatedMatches == 0) {
+                Text(
+                    "Пока нет матчей для честной проверки. Завершённых матчей в истории: " +
+                        summary.completedCandidates + ". Для каждого проверяемого матча нужны минимум 5 более ранних завершённых матчей каждой команды.",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 12.sp
+                )
+            } else {
+                Text(
+                    "Проверено: " + summary.evaluatedMatches + " из " + summary.completedCandidates +
+                        " завершённых матчей. Пропущено из-за недостатка истории: " + summary.skippedMatches + ".",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 12.sp
+                )
+                Text(
+                    "Точность исхода: " + String.format(java.util.Locale.US, "%.1f%%", summary.accuracyPercent),
+                    color = Color(0xFF35D07F),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "Brier исхода: " + String.format(java.util.Locale.US, "%.3f", summary.outcomeBrierScore) +
+                        " · Тотал: " + String.format(java.util.Locale.US, "%.3f", summary.totalsBrierScore) +
+                        " · Фора: " + String.format(java.util.Locale.US, "%.3f", summary.handicapBrierScore),
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                "Проверка использует только матчи, сохранённые приложением на этом устройстве. Это не полный архив турниров; при малой выборке метрики нестабильны.",
+                color = Color(0xFF9AA6B2),
+                fontSize = 10.sp
+            )
         }
     }
 }
