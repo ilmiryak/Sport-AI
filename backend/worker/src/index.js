@@ -145,6 +145,7 @@ export function normalizeTennis(payload) {
     const sets = m.score?.sets;
     return eventBase({
       id: `livetennis-${m.id}`,
+      providerEventId: m.id,
       sport: SPORTS.tennis,
       league: m.tournament,
       startTime: m.scheduled_time || m.live_at,
