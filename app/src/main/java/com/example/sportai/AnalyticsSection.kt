@@ -33,7 +33,6 @@ fun LazyListScope.AnalyticsSection(
         .distinctBy { it.lowercase() }
         .take(8)
     val oddsEvents = sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20)
-    val backtest = remember(sportEvents, selectedSport) { MatchPredictionBacktest.evaluate(sportEvents, selectedSport) }
     val predictionEvents = if (selectedSport == "Теннис") emptyList() else sportEvents.filter { event ->
         !MatchStatus.isCompleted(event) &&
             !MatchStatus.isUnavailable(event) &&
@@ -90,7 +89,10 @@ fun LazyListScope.AnalyticsSection(
     }
 
     if (selectedSport != "Теннис") {
-        item { MatchBacktestCard(backtest) }
+        item {
+            val backtest = remember(sportEvents, selectedSport) { MatchPredictionBacktest.evaluate(sportEvents, selectedSport) }
+            MatchBacktestCard(backtest)
+        }
     }
 
     if (selectedSport != "Теннис" && predictionEvents.isEmpty()) {
