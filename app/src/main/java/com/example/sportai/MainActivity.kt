@@ -66,7 +66,8 @@ fun SportMasterApp() {
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var isForeground by remember { mutableStateOf(true) }
-    val preferences = remember { LocalContext.current.getSharedPreferences("sport_master_settings", android.content.Context.MODE_PRIVATE) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("sport_master_settings", android.content.Context.MODE_PRIVATE) }
     var autoRefreshEnabled by remember { mutableStateOf(preferences.getBoolean("auto_refresh", true)) }
     var refreshIntervalSeconds by remember { mutableIntStateOf(preferences.getInt("refresh_interval_seconds", 60).coerceIn(60, 300)) }
     var showOdds by remember { mutableStateOf(preferences.getBoolean("show_odds", true)) }
@@ -81,7 +82,6 @@ fun SportMasterApp() {
         }
         SportsDataRepository(sources)
     }
-    val context = LocalContext.current
     val database = remember { SportsDatabase(context.applicationContext) }
     val refreshMutex = remember { Mutex() }
     val lifecycleOwner = LocalLifecycleOwner.current
