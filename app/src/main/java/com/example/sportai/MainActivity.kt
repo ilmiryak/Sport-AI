@@ -319,11 +319,7 @@ fun SportMasterApp() {
                         Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted)
                         Text("Источник: ${event.source}", color = Muted)
                         Divider(color = Muted.copy(alpha = 0.25f))
-                        Text(
-                            "Коэффициенты и линии букмекеров пока не подключены. Значения не подставляются и не выдумываются.",
-                            color = Color(0xFFFFC857),
-                            fontSize = 12.sp
-                        )
+                        BetBoomOddsDetails(event)
                     }
                 },
                 confirmButton = {
@@ -355,9 +351,69 @@ fun EventCard(event: SportEvent, isResult: Boolean = false, onClick: () -> Unit 
             }
             Text("${if (isResult) "Дата матча" else "Начало"}: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
             Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
+            BetBoomOddsPreview(event)
         }
     }
 }
+
+@Composable
+private fun BetBoomOddsPreview(event: SportEvent) {
+    val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
+    val resultMarket = odds?.markets?.firstOrNull {
+        it.key in setOf("match_result", "full_time_result", "result")
+    }
+    val prices = resultMarket?.selections.orEmpty().mapNotNull { selection ->
+        selection.factor?.let { "${selection.label}: ${formatOdds(it)}" }
+    }
+    if (odds != null && odds.markets.isNotEmpty()) {
+        val summary = when {
+            !odds.isBettingActive -> "приём ставок приостановлен"
+            prices.isNotEmpty() -> prices.joinToString(" · ")
+            else -> "доступно рынков: ${odds.markets.size}"
+        }
+        Text("BetBoom: $summary", color = if (odds.isBettingActive) Accent else Color(0xFFFFC857), fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun BetBoomOddsDetails(event: SportEvent) {
+    val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
+    if (odds == null || odds.markets.isEmpty()) {
+        Text(
+            "BetBoom: подтверждённые коэффициенты для этого матча пока не найдены.",
+            color = Color(0xFFFFC857),
+            fontSize = 12.sp
+        )
+        return
+    }
+    Text("BETBOOM", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    if (!odds.isBettingActive) {
+        Text("Приём ставок у букмекера приостановлен.", color = Color(0xFFFFC857), fontSize = 12.sp)
+    }
+    odds.markets.forEach { market ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                market.label + if (market.suspended || market.status == "suspended") " · приостановлен" else "",
+                color = if (market.suspended || market.status == "suspended") Color(0xFFFFC857) else Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp
+            )
+            market.selections.forEach { selection ->
+                val value = when {
+                    selection.factor != null -> formatOdds(selection.factor)
+                    selection.lines.isNotEmpty() -> selection.lines.joinToString(" · ") {
+                        "${formatOdds(it.argument)}: ${formatOdds(it.factor)}"
+                    }
+                    else -> "—"
+                }
+                Text("${selection.label}: $value", color = Muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+private fun formatOdds(value: Double): String =
+    String.format(java.util.Locale("ru", "RU"), "%.2f", value)
 
 @Composable
 fun SectionCard(title: String, subtitle: String, tag: String) {
