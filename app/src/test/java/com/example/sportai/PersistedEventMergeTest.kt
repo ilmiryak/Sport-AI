@@ -39,6 +39,19 @@ class PersistedEventMergeTest {
     }
 
     @Test
+    fun regressedLiveSnapshotCannotOverwriteCompletedScore() {
+        val saved = event("FT", "2", "1", odds = """{"markets":{"saved":true}}""")
+        val incoming = event("LIVE", "1", "0", odds = """{"markets":{"live":true}}""")
+
+        val merged = mergePersistedEvent(saved, incoming)
+
+        assertEquals("FT", merged.status)
+        assertEquals("2", merged.homeScore)
+        assertEquals("1", merged.awayScore)
+        assertEquals(saved.betBoomOddsJson, merged.betBoomOddsJson)
+    }
+
+    @Test
     fun missingOptionalFieldsDoNotErasePreviouslySavedDetails() {
         val saved = event(
             status = "LIVE",
