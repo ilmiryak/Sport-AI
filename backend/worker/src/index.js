@@ -204,8 +204,8 @@ function teamNameVariants(team) {
 
 function normalizedTeamName(value) {
   return String(value ?? "").normalize("NFKD").toLowerCase()
-    .replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/[^\\p{L}\\p{N}]/gu, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 export function normalizeBetBoomMatches(payload) {
