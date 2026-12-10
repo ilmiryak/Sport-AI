@@ -66,6 +66,7 @@ fun SportMasterApp() {
     var journalBets by remember { mutableStateOf(emptyList<BetRecord>()) }
     var journalRevision by remember { mutableIntStateOf(0) }
     var selectedEventOddsHistory by remember { mutableStateOf(emptyList<OddsSnapshot>()) }
+    var oddsHistoryRevision by remember { mutableIntStateOf(0) }
     var feed by remember { mutableStateOf<FeedResult?>(null) }
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -106,7 +107,7 @@ fun SportMasterApp() {
             .putBoolean("show_odds", showOdds).apply()
     }
 
-    LaunchedEffect(selectedEvent?.id) {
+    LaunchedEffect(selectedEvent?.id, oddsHistoryRevision) {
         val eventId = selectedEvent?.id
         selectedEventOddsHistory = if (eventId == null) emptyList() else withContext(Dispatchers.IO) {
             runCatching { database.getOddsSnapshots(eventId, 10) }.getOrDefault(emptyList())
@@ -154,6 +155,10 @@ fun SportMasterApp() {
                     message = "${latest.message ?: "Нет новых событий."} Показаны ранее сохранённые события."
                 )
                 else -> latest
+            }
+            selectedEvent?.id?.let { selectedId ->
+                storedEvents.firstOrNull { it.id == selectedId }?.let { selectedEvent = it }
+                oddsHistoryRevision++
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
