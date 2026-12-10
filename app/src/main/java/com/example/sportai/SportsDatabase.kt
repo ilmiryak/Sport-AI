@@ -38,6 +38,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             CREATE TABLE bets (
                 id TEXT PRIMARY KEY NOT NULL,
                 event_id TEXT NOT NULL,
+                event_start_time TEXT NOT NULL,
                 sport TEXT NOT NULL,
                 league TEXT NOT NULL,
                 home_name TEXT NOT NULL,
@@ -192,6 +193,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         val values = ContentValues().apply {
             put("id", bet.id)
             put("event_id", bet.eventId)
+            put("event_start_time", bet.eventStartTime)
             put("sport", bet.sport)
             put("league", bet.league)
             put("home_name", bet.homeName)
@@ -211,26 +213,27 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         val bets = mutableListOf<BetRecord>()
         readableDatabase.query(
             "bets",
-            arrayOf("id", "event_id", "sport", "league", "home_name", "away_name",
+            arrayOf("id", "event_id", "event_start_time", "sport", "league", "home_name", "away_name",
                 "market", "selection", "odds", "stake", "placed_at", "status", "settled_at"),
             null, null, null, null, "placed_at DESC"
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                val status = runCatching { BetStatus.valueOf(cursor.getString(11)) }.getOrDefault(BetStatus.OPEN)
+                val status = runCatching { BetStatus.valueOf(cursor.getString(12)) }.getOrDefault(BetStatus.OPEN)
                 bets += BetRecord(
                     id = cursor.getString(0),
                     eventId = cursor.getString(1),
-                    sport = cursor.getString(2),
-                    league = cursor.getString(3),
-                    homeName = cursor.getString(4),
-                    awayName = cursor.getString(5),
-                    market = cursor.getString(6),
-                    selection = cursor.getString(7),
-                    odds = cursor.getDouble(8),
-                    stake = cursor.getDouble(9),
-                    placedAt = cursor.getLong(10),
+                    eventStartTime = cursor.getString(2),
+                    sport = cursor.getString(3),
+                    league = cursor.getString(4),
+                    homeName = cursor.getString(5),
+                    awayName = cursor.getString(6),
+                    market = cursor.getString(7),
+                    selection = cursor.getString(8),
+                    odds = cursor.getDouble(9),
+                    stake = cursor.getDouble(10),
+                    placedAt = cursor.getLong(11),
                     status = status,
-                    settledAt = if (cursor.isNull(12)) null else cursor.getLong(12)
+                    settledAt = if (cursor.isNull(13)) null else cursor.getLong(13)
                 )
             }
         }
