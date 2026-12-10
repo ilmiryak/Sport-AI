@@ -98,11 +98,16 @@ fun parseBetBoomOdds(raw: String?): BetBoomOdds? = runCatching {
             }
             BetBoomOddsSelection(label, factor, lines)
         }
+        val marketStatus = market.optString("status")
+            .takeIf { it.isNotBlank() && it != "null" }
+        val normalizedMarketStatus = marketStatus.orEmpty().trim().lowercase(Locale.ROOT)
+        val isSuspended = market.optBoolean("suspended", false) ||
+            normalizedMarketStatus in setOf("suspended", "closed", "blocked", "paused", "отменён", "закрыт")
         markets += BetBoomOddsMarket(
             key = key,
             label = marketName,
-            status = market.optString("status").takeIf { it.isNotBlank() && it != "null" },
-            suspended = market.optBoolean("suspended", false),
+            status = marketStatus,
+            suspended = isSuspended,
             selections = selections
         )
     }
