@@ -5,6 +5,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BackendSportsDataSourceTest {
+    @Test fun extractsUsefulBackendHttpErrorDetails() {
+        assertEquals("storage_not_configured", backendHttpErrorDetail("""{"error":"storage_not_configured"}"""))
+        assertEquals("Service temporarily unavailable", backendHttpErrorDetail("<html><body>Service temporarily unavailable</body></html>"))
+        assertNull(backendHttpErrorDetail(""))
+        assertNull(backendHttpErrorDetail("   "))
+    }
+
     @Test fun parsesNormalizedBackendEvents() {
         val payload = """
             {
