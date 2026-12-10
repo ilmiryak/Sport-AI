@@ -376,14 +376,16 @@ internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): 
                 val setScores = (0 until setCount).map { index ->
                     val h = homeLineScores[index]
                     val a = awayLineScores[index]
+                    val homeTieBreak = h.second
+                    val awayTieBreak = a.second
                     when {
                         h.first > a.first -> homeSets++
                         h.first < a.first -> awaySets++
-                        h.second != null && a.second != null -> {
-                            if (h.second > a.second) homeSets++ else if (h.second < a.second) awaySets++
+                        homeTieBreak != null && awayTieBreak != null -> {
+                            if (homeTieBreak > awayTieBreak) homeSets++ else if (homeTieBreak < awayTieBreak) awaySets++
                         }
                     }
-                    val tieBreak = if (h.second != null && a.second != null) " (${h.second}-${a.second})" else ""
+                    val tieBreak = if (homeTieBreak != null && awayTieBreak != null) " ($homeTieBreak-$awayTieBreak)" else ""
                     "${h.first}-${a.first}$tieBreak"
                 }
                 homeScore = homeSets.toString()
@@ -440,7 +442,4 @@ internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): 
     } catch (_: Exception) {
         emptyList()
     }
-} catch (_: Exception) {
-    emptyList()
-}
 }
