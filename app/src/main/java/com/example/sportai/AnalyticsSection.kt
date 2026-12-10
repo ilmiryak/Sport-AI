@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.Instant
 
 fun LazyListScope.AnalyticsSection(
     events: List<SportEvent>,
@@ -32,6 +33,11 @@ fun LazyListScope.AnalyticsSection(
         .distinctBy { it.lowercase() }
         .take(8)
     val oddsEvents = sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20)
+    val predictionEvents = if (selectedSport == "Теннис") emptyList() else sportEvents.filter { event ->
+        !MatchStatus.isCompleted(event) &&
+            !MatchStatus.isUnavailable(event) &&
+            runCatching { Instant.parse(event.startTime).isAfter(Instant.now()) }.getOrDefault(false)
+    }.sortedBy { it.startTime }.take(20)
 
     item {
         Text("Вид спорта", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -64,7 +70,7 @@ fun LazyListScope.AnalyticsSection(
             if (oddsEvents.isEmpty()) {
                 "Для выбранного вида спорта пока нет подтверждённых линий BetBoom. Коэффициенты появятся только при совпадении матча с данными букмекера."
             } else {
-                "Ниже показаны данные BetBoom. Перед отображением каждого коэффициента приложение отдельно проверяет срок актуальности и доступность приёма ставок."
+                "Показываются последние сохранённые значения BetBoom. Устаревшие и закрытые линии остаются видимыми только с предупреждением; это не подтверждение текущей доступности ставок."
             }
         )
     }
@@ -72,6 +78,29 @@ fun LazyListScope.AnalyticsSection(
     if (oddsEvents.isNotEmpty()) {
         items(oddsEvents, key = { "betboom-${it.id}" }) { event ->
             BetBoomOddsBlock(event, compact = false)
+        }
+    }
+
+    item {
+        AnalyticsInfoCard(
+            if (selectedSport == "Теннис") "Теннис: статистика формы" else "Экспериментальная оценка матча",
+            if (selectedSport == "Теннис") "Для тенниса пока показывается только описательная статистика сохранённых результатов. Отдельная модель теннисных матчей ещё не реализована." else "Для футбола и хоккея используется простая пуассоновская модель на основе последних завершённых матчей. Нужны минимум 5 матчей с полным счётом для каждой команды. Модель не откалибрована и ещё не прошла исторический бэктест; это исследовательская оценка, а не проверенный прогноз."
+        )
+    }
+
+    if (selectedSport != "Теннис" && predictionEvents.isEmpty()) {
+        item {
+            AnalyticsInfoCard(
+                "Нет предстоящих матчей для оценки",
+                "Оценка появится, когда в сохранённых данных будут предстоящие матчи."
+            )
+        }
+    } else if (predictionEvents.isNotEmpty()) {
+        items(predictionEvents, key = { "prediction-" + it.id }) { event ->
+            val assessment = remember(event, sportEvents) {
+                MatchPredictionCalculator.predict(event, sportEvents)
+            }
+            MatchPredictionCard(event, assessment)
         }
     }
 
@@ -138,6 +167,58 @@ private fun AnalyticsInfoCard(title: String, description: String) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
             Text(description, color = Color(0xFF9AA6B2), fontSize = 12.sp, lineHeight = 17.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun MatchPredictionCard(event: SportEvent, assessment: MatchPredictionAssessment) {
+    val prediction = assessment.prediction
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(event.league, color = Color(0xFF9AA6B2), fontSize = 11.sp)
+            if (prediction == null) {
+                Text(
+                    "Недостаточно данных: " + event.homeName + " — " + assessment.homeSampleSize + "/5 матчей, " + event.awayName + " — " + assessment.awaySampleSize + "/5.",
+                    color = Color(0xFFFFC857),
+                    fontSize = 12.sp
+                )
+            } else {
+                Text(
+                    "Ожидаемый счёт: " + String.format(java.util.Locale.US, "%.2f : %.2f", prediction.expectedHomeGoals, prediction.expectedAwayGoals),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (prediction.isHockey) {
+                    Text(
+                        "Победа хозяев: " + prediction.homeWinPercent.toInt() + "% · Победа гостей: " + prediction.awayWinPercent.toInt() + "%",
+                        color = Color(0xFF35D07F),
+                        fontSize = 12.sp
+                    )
+                } else {
+                    Text(
+                        "П1: " + prediction.homeWinPercent.toInt() + "% · X: " + prediction.drawPercent.toInt() + "% · П2: " + prediction.awayWinPercent.toInt() + "%",
+                        color = Color(0xFF35D07F),
+                        fontSize = 12.sp
+                    )
+                }
+                Text(
+                    "ТБ " + prediction.totalLine + ": " + prediction.overPercent.toInt() + "% · Фора хозяев (-1.5): " + prediction.homeMinusOnePointFivePercent.toInt() + "%",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 11.sp
+                )
+                Text(
+                    "Выборка: " + assessment.homeSampleSize + " матчей хозяев и " + assessment.awaySampleSize + " матчей гостей. Без поправки на силу турнира и составы.",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 10.sp
+                )
+            }
         }
     }
 }

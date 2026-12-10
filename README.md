@@ -1,19 +1,22 @@
 # SPORT MASTER AI
 
-Android application for sports-event analysis. The initial scope is football, tennis and ice hockey. Planned markets: match result (win/draw/loss where applicable), totals and handicaps.
-
 ## Current status
 
-The Android app has a Jetpack Compose dashboard with Events, Analytics and Sources sections. It requests scoreboard data from public ESPN site endpoints for:
-- Football: English Premier League, La Liga, Bundesliga, Serie A, Ligue 1 and UEFA Champions League.
-- Tennis: ATP and WTA.
-- Ice hockey: NHL.
+The Android app has a Jetpack Compose dashboard with Events, Results, Analytics and Sources sections. It uses the deployed Cloudflare Worker as its primary normalized feed and ESPN as a fallback.
 
-The app shows event names, participants, available scores/status, source and update time. Responses are cached in memory for 60 seconds. Network failures and unavailable competitions are surfaced instead of being replaced with sample data.
+The production Worker collects:
+- Football and NHL fixtures from SportAPI.ai.
+- ATP/WTA matches from Live Tennis API.
+- KHL fixtures from SportStatsAPI.
+- BetBoom odds snapshots from API-Sport.ru when the provider returns a matching event and market.
 
-A local SQLite database stores received events on the device and can display previously stored events when a network request fails. A first descriptive-statistics module calculates a team's wins, draws and losses from completed events with numeric scores. Unit tests cover completed-match filtering, home/away result interpretation and empty samples. GitHub Actions runs unit tests before building the debug APK.
+The Worker refreshes feeds on a scheduled Cloudflare Cron trigger. Football and NHL are refreshed on the schedule; tennis requests alternate between live and upcoming to respect the provider quota; KHL is refreshed hourly; BetBoom odds refresh every two hours. Data is cached in Cloudflare KV. Provider credentials remain server-side.
 
-**Important limitations:** ESPN's site endpoints are public but undocumented and are not a guaranteed or officially supported developer API. Availability, coverage and response formats can change. Coverage is not complete for every tournament. The current ESPN scoreboard feed is not a reliable historical archive: the local database only accumulates events that the app has actually received. Statistics therefore remain descriptive and may have a small or incomplete sample. The Cloudflare Worker backend scaffold and Android backend client are implemented, but the backend is not deployed or configured yet. There is no odds feed or validated prediction engine. The current build is an early prototype, not a finished betting-analysis product.
+The Android app stores events it has received in a local SQLite database. Its team-form screen reports descriptive results from up to 10 saved completed matches. BetBoom probabilities are bookmaker-implied values normalized to remove the proportional margin; they are not an independent model prediction. Stale or suspended odds may remain visible with a warning and must not be treated as a current offer.
+
+A separate D1 database and read-only Excel-compatible export are configured. **Automatic D1 archive writing remains disabled.** The export includes only records already present in D1; it does not backfill history. Tennis archival is not enabled.
+
+The project is still under development. The independent statistical estimate module is experimental, requires a minimum historical sample, and must be backtested and calibrated before its outputs can be treated as reliable forecasts. Data-provider coverage and terms may change. The ESPN fallback uses public undocumented endpoints and is not guaranteed.
 
 ## Android project
 
