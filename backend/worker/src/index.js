@@ -21,7 +21,7 @@ function list(payload) {
 function text(value, fallback = "") {
   return value == null ? fallback : String(value);
 }
-function eventBase({ id, providerEventId, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, source }) {
+function eventBase({ id, providerEventId, sport, league, startTime, status, homeName, awayName, homeScore, awayScore, tennisGamesScore, source }) {
   if (!id || !homeName || !awayName) return null;
   return {
     id: String(id),
@@ -35,6 +35,7 @@ function eventBase({ id, providerEventId, sport, league, startTime, status, home
     awayName: text(awayName),
     homeScore: homeScore == null ? null : text(homeScore),
     awayScore: awayScore == null ? null : text(awayScore),
+    tennisGamesScore: tennisGamesScore == null ? null : text(tennisGamesScore),
     source,
   };
 }
@@ -152,6 +153,13 @@ export function normalizeKhl(payload) {
 export function normalizeTennis(payload) {
   return list(payload).map((m) => {
     const sets = m.score?.sets;
+    const games = m.score?.games;
+    const tennisGamesScore = Array.isArray(games) && games.length === 2 &&
+      Array.isArray(games[0]) && Array.isArray(games[1]) &&
+      games[0].length > 0 && games[0].length === games[1].length &&
+      [...games[0], ...games[1]].every((value) => Number.isInteger(Number(value)) && Number(value) >= 0)
+      ? games[0].map((homeGames, index) => `${homeGames}-${games[1][index]}`).join(", ")
+      : null;
     return eventBase({
       id: `livetennis-${m.id}`,
       providerEventId: m.id,
@@ -163,6 +171,7 @@ export function normalizeTennis(payload) {
       awayName: m.players?.p2?.name,
       homeScore: Array.isArray(sets) ? sets[0] : null,
       awayScore: Array.isArray(sets) ? sets[1] : null,
+      tennisGamesScore,
       source: "Live Tennis API",
     });
   }).filter(Boolean);
