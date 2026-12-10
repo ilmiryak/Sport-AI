@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 @Composable
 fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
@@ -43,6 +44,7 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
                 activeMarkets.isEmpty() -> Text("Нет открытых рынков", color = Color(0xFFFFC857), fontSize = 11.sp)
                 else -> {
                     activeMarkets.take(visibleMarkets).forEach { market ->
+                        val probabilities = remember(market) { MarketProbabilityCalculator.calculate(market) }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(market.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             market.selections.take(visibleSelections).forEach { selection ->
@@ -59,6 +61,41 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
                                 ) {
                                     Text(selection.label, color = Color(0xFF9AA6B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
                                     Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            if (probabilities.selections.isNotEmpty()) {
+                                Text("Вероятность по линии, без маржи", color = Color(0xFF9AA6B2), fontSize = 10.sp)
+                                probabilities.selections.take(visibleSelections).forEach { probability ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(probability.label, color = Color(0xFF9AA6B2), fontSize = 10.sp)
+                                        Text(
+                                            "${probability.probabilityPercent.roundToInt()}%",
+                                            color = Color(0xFF35D07F),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (probabilities.lines.isNotEmpty()) {
+                                Text("Вероятность по линиям, без маржи", color = Color(0xFF9AA6B2), fontSize = 10.sp)
+                                probabilities.lines.take(if (compact) 2 else 3).forEach { line ->
+                                    val lineName = if (market.key.startsWith("handicap", ignoreCase = true)) {
+                                        "Фора ${formatOdds(line.argument)}"
+                                    } else {
+                                        "Тотал ${formatOdds(line.argument)}"
+                                    }
+                                    Text(
+                                        "$lineName: ${line.firstLabel} ${line.firstProbabilityPercent.roundToInt()}% · " +
+                                            "${line.secondLabel} ${line.secondProbabilityPercent.roundToInt()}%",
+                                        color = Color(0xFF9AA6B2),
+                                        fontSize = 10.sp
+                                    )
                                 }
                             }
                         }
