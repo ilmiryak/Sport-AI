@@ -68,6 +68,44 @@ fun calculateJournalRoiPercent(bets: List<BetRecord>): Double {
     return calculateJournalProfit(bets) / settledStake * 100.0
 }
 
+data class JournalMarketPerformance(
+    val sport: String,
+    val market: String,
+    val settledBets: Int,
+    val wins: Int,
+    val losses: Int,
+    val voids: Int,
+    val turnover: Double,
+    val profit: Double,
+    val roiPercent: Double
+)
+
+/** Settled performance grouped by sport and market; open bets are excluded. */
+fun calculateJournalMarketPerformance(bets: List<BetRecord>): List<JournalMarketPerformance> =
+    bets.asSequence()
+        .filter { it.status != BetStatus.OPEN }
+        .groupBy {
+            it.sport.trim().ifBlank { "Другие" } to it.market.trim().ifBlank { "Без рынка" }
+        }
+        .map { (key, group) ->
+            val decided = group.filter { it.status == BetStatus.WON || it.status == BetStatus.LOST }
+            val turnover = decided.sumOf { it.stake }
+            val profit = group.sumOf { it.profitOrNull() ?: 0.0 }
+            JournalMarketPerformance(
+                sport = key.first,
+                market = key.second,
+                settledBets = group.size,
+                wins = group.count { it.status == BetStatus.WON },
+                losses = group.count { it.status == BetStatus.LOST },
+                voids = group.count { it.status == BetStatus.VOID },
+                turnover = turnover,
+                profit = profit,
+                roiPercent = if (turnover > 0.0) profit / turnover * 100.0 else 0.0
+            )
+        }
+        .sortedWith(compareByDescending<JournalMarketPerformance> { it.settledBets }.thenByDescending { it.profit })
+        .toList()
+
 private data class BetOption(val market: String, val selection: String, val odds: Double)
 
 @Composable
@@ -170,6 +208,7 @@ fun LazyListScope.BetJournalSection(
     val profit = calculateJournalProfit(bets)
     val roi = calculateJournalRoiPercent(bets)
     val openCount = bets.count { it.status == BetStatus.OPEN }
+    val marketPerformance = calculateJournalMarketPerformance(bets)
 
     item {
         Text("ЛИЧНЫЙ ЖУРНАЛ", color = Color(0xFF35D07F), fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -186,6 +225,37 @@ fun LazyListScope.BetJournalSection(
                     Text("Расчётных: ${settled.size}", color = Color(0xFF9AA6B2), fontSize = 12.sp)
                 }
                 Text("ROI считается по сумме выигранных и проигранных ставок; возвраты исключены из оборота.", color = Color(0xFF9AA6B2), fontSize = 10.sp)
+            }
+        }
+    }
+    if (marketPerformance.isNotEmpty()) {
+        item {
+            Text("Результат по спорту и рынку", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+        items(marketPerformance, key = { "performance-${it.sport}-${it.market}" }) { performance ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("${performance.sport} · ${performance.market}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(
+                        "Расчётных: ${performance.settledBets} · Побед: ${performance.wins} · Поражений: ${performance.losses} · Возвратов: ${performance.voids}",
+                        color = Color(0xFF9AA6B2),
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        "Результат: ${String.format(Locale("ru", "RU"), "%+.2f", performance.profit)} · ROI: ${String.format(Locale.US, "%.1f", performance.roiPercent)}%",
+                        color = if (performance.profit >= 0.0) Color(0xFF35D07F) else Color(0xFFFF6B6B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Оборот: ${String.format(Locale("ru", "RU"), "%.2f", performance.turnover)}",
+                        color = Color(0xFF9AA6B2),
+                        fontSize = 10.sp
+                    )
+                }
             }
         }
     }
