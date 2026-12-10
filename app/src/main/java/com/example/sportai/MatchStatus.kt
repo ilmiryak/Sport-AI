@@ -10,6 +10,14 @@ import java.util.Locale
 object MatchStatus {
     fun isCompleted(event: SportEvent): Boolean = isCompleted(event.sport, event.status)
 
+    /** Events that must not appear in the upcoming/live feed. */
+    fun isUnavailable(event: SportEvent): Boolean = isUnavailable(event.status)
+
+    fun isUnavailable(status: String): Boolean =
+        status.trim().lowercase(Locale.ROOT).substringBefore("·").trim() in setOf(
+            "canceled", "cancelled", "postponed", "abandoned", "no contest"
+        )
+
     fun isCompleted(sport: String, status: String): Boolean {
         val value = status.trim().lowercase(Locale.ROOT)
         if (value.isBlank()) return false

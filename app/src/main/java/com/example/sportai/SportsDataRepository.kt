@@ -58,7 +58,8 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
             events.isNotEmpty() -> null
             else -> "Источники доступны, но событий пока нет."
         }
-        return FeedResult(events, names.joinToString(" + "), results.lastOrNull()?.updatedAt ?: "—", message)
+        val updatedAt = results.lastOrNull { it.updatedAt.isNotBlank() && it.updatedAt != "—" }?.updatedAt ?: "—"
+        return FeedResult(events, names.joinToString(" + "), updatedAt, message)
     }
 
     fun invalidateCache(sport: String) { sources.forEach { it.invalidateCache(sport) } }
