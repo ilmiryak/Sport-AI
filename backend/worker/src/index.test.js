@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh, isBetBoomSnapshotFresh } from "./index.js";
+import { normalizeFootball, normalizeHockey, normalizeTennis, normalizeKhl, mergeDailyEvents, providerErrorMessage, isFinalFootballStatus, isFinalNhlStatus, isFinalKhlStatus, isFinalTennisStatus, hasValidFinalScore, normalizeTennisArchiveScore, isKhlScheduledRefreshDue, shouldRunKhlRefresh, normalizeBetBoomMatches, mergeBetBoomOdds, shouldRunBetBoomRefresh, isBetBoomSnapshotFresh, shouldRunTennisRefresh } from "./index.js";
 
 test("football normalizer maps names, UTC time and scores", () => {
   const [event] = normalizeFootball({ data: [{
@@ -163,6 +163,15 @@ test("tennis archive score validator retains sets and per-set games", () => {
   assert.equal(normalizeTennisArchiveScore(null), null);
 });
 
+
+test("manual and scheduled tennis refreshes share a 30-minute quota guard", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  assert.equal(shouldRunTennisRefresh(null, now), true);
+  assert.equal(shouldRunTennisRefresh("2026-12-10T11:30:00Z", now), true);
+  assert.equal(shouldRunTennisRefresh("2026-12-10T11:45:00Z", now), false);
+  assert.equal(shouldRunTennisRefresh("invalid", now), true);
+  assert.equal(shouldRunTennisRefresh("2026-12-10T12:01:00Z", now), false);
+});
 
 test("scheduled KHL refresh runs only at the top of each UTC hour", () => {
   assert.equal(isKhlScheduledRefreshDue("2026-12-09T10:00:00.000Z"), true);
