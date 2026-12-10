@@ -1,3 +1,5 @@
+# SPORT MASTER AI
+
 ## Current status
 
 The Android app has a Jetpack Compose dashboard with Events, Results, Analytics and Sources sections. It uses the deployed Cloudflare Worker as its primary normalized feed and ESPN as a fallback.
