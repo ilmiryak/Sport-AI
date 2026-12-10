@@ -24,17 +24,26 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                 }
             } }.awaitAll()
         }
-        val events = results.flatMap { it.events }.distinctBy { event ->
+        val mergedEvents = linkedMapOf<String, SportEvent>()
+        results.flatMap { it.events }.forEach { event ->
             val participants = listOf(
                 normalizeParticipant(event.homeName),
                 normalizeParticipant(event.awayName)
             ).filter { it.isNotBlank() }.sorted()
-            if (participants.size == 2 && event.startTime.isNotBlank()) {
+            val key = if (participants.size == 2 && event.startTime.isNotBlank()) {
                 "${event.sport.lowercase(Locale.ROOT)}|${normalizeEventTime(event.startTime)}|${participants.joinToString("|")}"
             } else {
                 "${event.sport.lowercase(Locale.ROOT)}|id|${event.id}"
             }
-        }.sortedBy { it.startTime }
+            val existing = mergedEvents[key]
+            mergedEvents[key] = if (existing == null) event else existing.copy(
+                homeScore = existing.homeScore ?: event.homeScore,
+                awayScore = existing.awayScore ?: event.awayScore,
+                betBoomOddsJson = existing.betBoomOddsJson ?: event.betBoomOddsJson,
+                tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore
+            )
+        }
+        val events = mergedEvents.values.sortedBy { it.startTime }
         val messages = results.mapNotNull { result ->
             result.message?.takeIf { it.isNotBlank() }?.let { "${result.source}: $it" }
         }.distinct()
