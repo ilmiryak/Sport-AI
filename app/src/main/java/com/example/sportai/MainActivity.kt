@@ -344,10 +344,13 @@ fun SportMasterApp() {
                         Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text(
                             (if (event.sport == "Теннис") "Счёт по сетам: " else "Счёт: ") +
-                                listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "ещё не начался" },
+                                listOf(event.homeScore?.takeIf { it.isNotBlank() } ?: "0", event.awayScore?.takeIf { it.isNotBlank() } ?: "0").joinToString(" : "),
                             color = Accent,
                             fontWeight = FontWeight.Bold
                         )
+                        if (event.sport == "Теннис") {
+                            Text("Геймы: " + (event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: "Матч ещё не начался"), color = Muted)
+                        }
                         Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text("Статус: ${event.status}", color = Muted)
                         Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted)
@@ -403,6 +406,7 @@ fun EventCard(event: SportEvent, isResult: Boolean = false, showOdds: Boolean = 
                             if (hasScore) homeScore + " : " + awayScore else "0 : 0",
                             color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold
                         )
+                        if (scheduled) Text("Матч ещё не начался", color = Muted, fontSize = 8.sp)
                     }
                 }
                 Text(away, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
