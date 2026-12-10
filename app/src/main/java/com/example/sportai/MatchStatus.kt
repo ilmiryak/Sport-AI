@@ -35,7 +35,9 @@ object MatchStatus {
         "live", "in progress", "inprogress", "in-play", "in play", "playing",
         "1h", "2h", "ht", "halftime", "half time", "1st half", "2nd half",
         "first half", "second half", "et", "extra time",
-        "1p", "2p", "3p", "ot", "period 1", "period 2", "period 3",
+        "1p", "2p", "3p", "ot", "over time", "overtime",
+        "shootout", "penalty shootout", "shootout in progress",
+        "1st overtime", "2nd overtime", "period 1", "period 2", "period 3",
         "1st period", "2nd period", "3rd period",
         "set 1", "set 2", "set 3", "set 4", "set 5",
         "1st set", "2nd set", "3rd set", "4th set", "5th set"
