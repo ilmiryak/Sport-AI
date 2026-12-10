@@ -41,6 +41,40 @@ class SportsDataRepositoryTest {
         assertEquals("espn-1", result.events.single().id)
     }
 
+    @Test fun keepsBetBoomOddsWhenMergingDuplicateFromBackend() = runBlocking {
+        val espnEvent = event("espn-1", "2026-12-10T18:00:00Z")
+        val backendEvent = event("backend-2", "2026-12-10T18:00:00Z").copy(
+            betBoomOddsJson = """{"isBettingActive":true,"markets":{}}""",
+            tennisGamesScore = "6-4, 3-2"
+        )
+        val espn = FakeSource("ESPN", FeedResult(listOf(espnEvent), "ESPN", "10:00"))
+        val backend = FakeSource("Backend", FeedResult(listOf(backendEvent), "Backend", "10:01"))
+
+        val result = SportsDataRepository(listOf(espn, backend)).load("Футбол")
+
+        assertEquals(1, result.events.size)
+        assertEquals("espn-1", result.events.single().id)
+        assertEquals(backendEvent.betBoomOddsJson, result.events.single().betBoomOddsJson)
+        assertEquals("6-4, 3-2", result.events.single().tennisGamesScore)
+    }
+
+    @Test fun doesNotTransferSideSpecificOddsWhenProvidersReverseParticipants() = runBlocking {
+        val espnEvent = event("espn-1", "2026-12-10T18:00:00Z")
+        val reversedBackendEvent = espnEvent.copy(
+            id = "backend-2",
+            homeName = "Away",
+            awayName = "Home",
+            betBoomOddsJson = """{"isBettingActive":true,"markets":{}}"""
+        )
+        val espn = FakeSource("ESPN", FeedResult(listOf(espnEvent), "ESPN", "10:00"))
+        val backend = FakeSource("Backend", FeedResult(listOf(reversedBackendEvent), "Backend", "10:01"))
+
+        val result = SportsDataRepository(listOf(espn, backend)).load("Футбол")
+
+        assertEquals(1, result.events.size)
+        assertNull(result.events.single().betBoomOddsJson)
+    }
+
     @Test fun invalidatesAllSourcesForSelectedSport() {
         val a = FakeSource("A", FeedResult(emptyList(), "A", "—"))
         val b = FakeSource("B", FeedResult(emptyList(), "B", "—"))

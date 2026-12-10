@@ -6,6 +6,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 class BackendSportsDataSource(private val baseUrl: String) : SportsDataSource {
     override val sourceName: String = "SPORT MASTER AI Backend"
@@ -44,6 +47,18 @@ class BackendSportsDataSource(private val baseUrl: String) : SportsDataSource {
     }
 }
 
+private fun parseOddsTimestamp(value: String): Long? {
+    val patterns = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
+    return patterns.firstNotNullOfOrNull { pattern ->
+        runCatching {
+            SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(value)?.time
+        }.getOrNull()
+    }
+}
+
 internal fun parseBackendFeed(
     payload: String,
     sport: String,
@@ -68,6 +83,16 @@ internal fun parseBackendFeed(
                 // Ignore incomplete records instead of displaying a broken event.
                 if (id.isBlank() || home.isBlank() || away.isBlank()) continue
 
+                // The Worker publishes the odds snapshot timestamp at feed level.
+                // Copy it into each odds object so the UI can enforce the freshness limit.
+                val betBoomOdds = item.optJSONObject("betBoomOdds")
+                if (betBoomOdds != null && !betBoomOdds.has("updatedAt")) {
+                    val snapshotTime = root.stringValue("oddsUpdatedAt")
+                        .takeIf { it.isNotBlank() }
+                        ?.let(::parseOddsTimestamp)
+                    if (snapshotTime != null) betBoomOdds.put("updatedAt", snapshotTime)
+                }
+
                 events += SportEvent(
                     id = id,
                     sport = item.stringValue("sport", sport),
@@ -80,7 +105,7 @@ internal fun parseBackendFeed(
                     homeScore = item.stringValue("homeScore").ifBlank { null },
                     awayScore = item.stringValue("awayScore").ifBlank { null },
                     source = item.stringValue("source", sourceName),
-                    betBoomOddsJson = item.optJSONObject("betBoomOdds")?.toString(),
+                    betBoomOddsJson = betBoomOdds?.toString(),
                     tennisGamesScore = item.stringValue("tennisGamesScore").ifBlank { null }
                 )
             }
