@@ -38,7 +38,7 @@ object MarketProbabilityCalculator {
         }
         val inverseOdds = validSelections.map { 1.0 / it.factor!! }
         val total = inverseOdds.sum()
-        val selections = if (total > 0.0 && total.isFinite()) {
+        val selections = if (validSelections.size >= 2 && validSelections.size == market.selections.size && total > 0.0 && total.isFinite()) {
             validSelections.mapIndexed { index, selection ->
                 SelectionProbability(
                     label = selection.label,
