@@ -72,7 +72,11 @@ fun LazyListScope.AnalyticsSection(
     if (oddsEvents.isNotEmpty()) {
         items(oddsEvents, key = { "betboom-${it.id}" }) { event ->
             val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
-            val activeMarkets = odds?.markets?.filterNot { it.suspended }.orEmpty()
+            val activeMarkets = odds
+                ?.takeIf { it.isBettingActive }
+                ?.markets
+                ?.filterNot { it.suspended }
+                .orEmpty()
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
                 modifier = Modifier.fillMaxWidth()
