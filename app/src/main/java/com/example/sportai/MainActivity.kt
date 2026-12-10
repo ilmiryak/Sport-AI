@@ -163,7 +163,11 @@ fun SportMasterApp() {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (feed == null) feed = FeedResult(emptyList(), "ESPN Scoreboard", "—", "Не удалось загрузить события. Проверьте интернет.")
+            if (feed == null) {
+                feed = FeedResult(emptyList(), "ESPN Scoreboard", "—", "Не удалось загрузить события. Проверьте интернет.")
+            } else {
+                Unit
+            }
         } finally {
             loading = false
             refreshing = false
