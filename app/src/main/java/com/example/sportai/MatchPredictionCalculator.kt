@@ -23,8 +23,10 @@ data class MatchPredictionAssessment(
 
 /**
  * Experimental score model based on each team's last completed, score-valid
- * matches before the target kickoff. It is not a calibrated forecast:
- * no time-separated backtest has been run yet.
+ * matches before the target kickoff. It is not a calibrated forecast.
+ * A separate walk-forward backtest exists, but it uses only locally stored
+ * events and may have sparse, provider-biased coverage; it does not establish
+ * a predictive edge.
  */
 object MatchPredictionCalculator {
     private const val MIN_SAMPLE = 5
