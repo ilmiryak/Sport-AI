@@ -333,35 +333,8 @@ fun EventCard(event: SportEvent, isResult: Boolean = false) {
             }
             Text("${if (isResult) "Дата матча" else "Начало"}: ${EventDateFormatter.format(event.startTime)}", color = Muted, fontSize = 11.sp)
             Text("Источник: ${event.source}", color = Muted, fontSize = 10.sp)
-            BetBoomOddsPreview(event)
+            BetBoomOddsContent(event, maxMarkets = 2, compact = true)
         }
-    }
-}
-
-@Composable
-private fun BetBoomOddsPreview(event: SportEvent) {
-    val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
-    val oddsFresh = isBetBoomOddsFresh(odds?.updatedAt)
-    val activeMarkets = odds
-        ?.takeIf { it.isBettingActive && oddsFresh }
-        ?.markets
-        ?.filterNot { it.suspended }
-        .orEmpty()
-    val resultMarket = activeMarkets.firstOrNull {
-        it.key in setOf("match_result", "full_time_result", "result")
-    }
-    val prices = resultMarket?.selections.orEmpty().mapNotNull { selection ->
-        selection.factor?.let { "${selection.label}: ${formatOdds(it)}" }
-    }
-    if (odds != null && odds.markets.isNotEmpty()) {
-        val summary = when {
-            !oddsFresh -> "коэффициенты устарели"
-            !odds.isBettingActive -> "приём ставок приостановлен"
-            activeMarkets.isEmpty() -> "нет доступных открытых рынков"
-            prices.isNotEmpty() -> prices.joinToString(" · ")
-            else -> "доступно рынков: ${activeMarkets.size}"
-        }
-        Text("BetBoom: $summary", color = if (oddsFresh && odds.isBettingActive && activeMarkets.isNotEmpty()) Accent else Color(0xFFFFC857), fontSize = 11.sp)
     }
 }
 
