@@ -204,12 +204,8 @@ fun SportMasterApp() {
         ) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("SPORT MASTER AI", color = Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Спортивная аналитика", color = Muted, fontSize = 13.sp)
-                    }
-                    Text("MVP", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(Color(0xFF263B32), RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 7.dp))
+                    Text("SPORT MASTER AI", color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(selectedSport.uppercase(), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             if (selectedSection == "События") {
@@ -224,17 +220,20 @@ fun SportMasterApp() {
                     }
                 }
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (loading) "Загрузка событий..." else "Спортивные события", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(if (refreshing) "Обновление…" else if (autoRefreshEnabled) "Авто: ${refreshIntervalSeconds} сек." else "Автообновление выключено", color = Accent, fontSize = 10.sp)
-                            }
-                            Text("Источник: ${feed?.source ?: "ESPN Scoreboard"}", color = Muted, fontSize = 12.sp)
-                            Text("Обновлено: ${EventDateFormatter.formatTimestamp(feed?.updatedAt ?: "—")}", color = Muted, fontSize = 11.sp)
-                            feed?.message?.let { Text(it, color = Color(0xFFFFC857), fontSize = 12.sp) }
-                        }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            when {
+                                loading -> "Загрузка матчей…"
+                                refreshing -> "Обновление…"
+                                autoRefreshEnabled -> "Автообновление · ${refreshIntervalSeconds / 60} мин."
+                                else -> "Автообновление выключено"
+                            },
+                            color = Muted,
+                            fontSize = 10.sp
+                        )
+                        Text(EventDateFormatter.formatTimestamp(feed?.updatedAt ?: "—"), color = Muted, fontSize = 10.sp)
                     }
+                    feed?.message?.let { Text(it, color = Color(0xFFFFC857), fontSize = 11.sp) }
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -248,9 +247,6 @@ fun SportMasterApp() {
                     items(visibleUpcomingEvents, key = { it.id }) { event -> EventCard(event, showOdds = showOdds, onClick = { selectedEvent = event }) }
                 } else if (!loading) {
                     item { SectionCard("Нет предстоящих матчей", "Сейчас нет событий со статусом ожидания или в эфире. Завершённые матчи находятся во вкладке «Результаты».", "События") }
-                }
-                item {
-                    SectionCard("Аналитика матчей", "Экспериментальные оценки исходов, тоталов и форы для футбола и хоккея доступны во вкладке «Аналитика». Модель не откалибрована и не является проверенным прогнозом. Для тенниса пока доступна описательная статистика.", "Экспериментальный режим")
                 }
             } else if (selectedSection == "Результаты") {
                 item {
@@ -355,6 +351,43 @@ fun SportMasterApp() {
                         Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted)
                         Text("Источник: ${event.source}", color = Muted)
                         Divider(color = Muted.copy(alpha = 0.25f))
+                        val eventAssessment = remember(event.id, feed?.events) {
+                            MatchPredictionCalculator.predict(event, feed?.events.orEmpty())
+                        }
+                        Text("АНАЛИТИКА", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        val estimate = eventAssessment.prediction
+                        if (estimate == null) {
+                            Text(
+                                if (event.sport == "Теннис") "Для тенниса пока собирается отдельная модель. Доступна статистика сохранённых матчей."
+                                else "Недостаточно сохранённой истории: нужно минимум 5 более ранних завершённых матчей для каждой команды. Сейчас: ${eventAssessment.homeSampleSize} и ${eventAssessment.awaySampleSize}.",
+                                color = Muted,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            Text(
+                                "Ожидаемый счёт: " + String.format(java.util.Locale.US, "%.2f : %.2f", estimate.expectedHomeGoals, estimate.expectedAwayGoals),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (estimate.isHockey) "Победа хозяев: ${estimate.homeWinPercent.toInt()}% · Победа гостей: ${estimate.awayWinPercent.toInt()}%"
+                                else "П1: ${estimate.homeWinPercent.toInt()}% · X: ${estimate.drawPercent.toInt()}% · П2: ${estimate.awayWinPercent.toInt()}%",
+                                color = Accent,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                "Тотал ${estimate.totalLine}: ${estimate.overPercent.toInt()}% · Фора хозяев −1.5: ${estimate.homeMinusOnePointFivePercent.toInt()}%",
+                                color = Muted,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                "Выборка: ${eventAssessment.homeSampleSize} / ${eventAssessment.awaySampleSize}. Экспериментальная оценка, не откалибрована.",
+                                color = Muted,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Divider(color = Muted.copy(alpha = 0.25f))
                         if (showOdds) BetBoomOddsBlock(event, compact = false)
                     }
                 },
@@ -382,55 +415,48 @@ fun EventCard(event: SportEvent, isResult: Boolean = false, showOdds: Boolean = 
 
     Card(
         colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(event.league, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(event.status, color = Muted, fontSize = 10.sp)
+                Text(event.league, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(
+                    if (isResult) EventDateFormatter.format(event.startTime) else if (scheduled) "Предстоящий" else event.status,
+                    color = if (scheduled) Muted else Accent,
+                    fontSize = 9.sp,
+                    maxLines = 1
+                )
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(home, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f), maxLines = 2)
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(home, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f), maxLines = 1)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        if (hasScore) "$homeScore : $awayScore" else "0 : 0",
+                        color = if (event.sport == "Теннис") Color.White else Accent,
+                        fontSize = if (event.sport == "Теннис") 20.sp else 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                     if (event.sport == "Теннис") {
-                        Text(
-                            if (hasScore) homeScore + " : " + awayScore else "0 : 0",
-                            color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                        )
-                        Text("СЕТЫ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    } else {
-                        Text(
-                            if (hasScore) homeScore + " : " + awayScore else "0 : 0",
-                            color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold
-                        )
-                        if (scheduled) Text("Матч ещё не начался", color = Muted, fontSize = 8.sp)
+                        Text("СЕТЫ", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
-                Text(away, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f), maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text(away, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
             if (event.sport == "Теннис") {
-                Surface(
-                    color = Color(0xFF151C23),
-                    shape = RoundedCornerShape(9.dp),
+                Text(
+                    "Геймы  " + (event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: if (scheduled) "—" else "0 : 0"),
+                    color = Muted,
+                    fontSize = 10.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: if (scheduled) "Матч ещё не начался" else "0 : 0",
-                        color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
-                }
+                )
             }
-            Text((if (isResult) "Дата матча" else "Начало") + ": " + EventDateFormatter.format(event.startTime),
-                color = Muted, fontSize = 10.sp)
             if (showOdds) BetBoomOddsBlock(event, compact = true)
         }
     }
 }
-
 internal fun formatOdds(value: Double): String =
     String.format(java.util.Locale("ru", "RU"), "%.2f", value)
 
