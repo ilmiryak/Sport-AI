@@ -31,14 +31,14 @@ class SportsDataRepositoryTest {
         assertEquals("Unavailable: Network error", result.message)
     }
 
-    @Test fun deduplicatesSameMatchWhenTimestampOffsetsDiffer() = runBlocking {
-        val firstEvent = event("espn-1", "2026-12-10T18:00:00Z")
-        val secondEvent = event("backend-2", "2026-12-10T20:00:00+02:00")
-        val a = FakeSource("ESPN", FeedResult(listOf(firstEvent), "ESPN", "10:00"))
-        val b = FakeSource("Backend", FeedResult(listOf(secondEvent), "Backend", "10:01"))
-        val result = SportsDataRepository(listOf(a, b)).load("Футбол")
+    @Test fun backendMatchWinsDeduplicationWhenTimestampsHaveDifferentOffsets() = runBlocking {
+        val backendEvent = event("backend-2", "2026-12-10T20:00:00+02:00")
+        val espnEvent = event("espn-1", "2026-12-10T18:00:00Z")
+        val backend = FakeSource("Backend", FeedResult(listOf(backendEvent), "Backend", "10:01"))
+        val espn = FakeSource("ESPN", FeedResult(listOf(espnEvent), "ESPN", "10:00"))
+        val result = SportsDataRepository(listOf(backend, espn)).load("Футбол")
         assertEquals(1, result.events.size)
-        assertEquals("espn-1", result.events.single().id)
+        assertEquals("backend-2", result.events.single().id)
     }
 
     @Test fun invalidatesAllSourcesForSelectedSport() {
@@ -48,11 +48,11 @@ class SportsDataRepositoryTest {
         assertEquals("Хоккей", a.invalidatedSport)
         assertEquals("Хоккей", b.invalidatedSport)
     }
-    @Test fun removesCrossProviderDuplicatesEvenWhenProviderIdsDiffer() = runBlocking {
-        val first = FakeSource("ESPN", FeedResult(listOf(event("espn-1", "2026-12-10T18:00:00Z")), "ESPN", "10:00"))
-        val second = FakeSource("Backend", FeedResult(listOf(event("sportapi-99", "2026-12-10T18:00:00Z")), "Backend", "10:01"))
-        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+    @Test fun backendEventWinsCrossProviderDeduplicationEvenWhenProviderIdsDiffer() = runBlocking {
+        val backend = FakeSource("Backend", FeedResult(listOf(event("sportapi-99", "2026-12-10T18:00:00Z")), "Backend", "10:01"))
+        val espn = FakeSource("ESPN", FeedResult(listOf(event("espn-1", "2026-12-10T18:00:00Z")), "ESPN", "10:00"))
+        val result = SportsDataRepository(listOf(backend, espn)).load("Футбол")
         assertEquals(1, result.events.size)
-        assertEquals("espn-1", result.events.single().id)
+        assertEquals("sportapi-99", result.events.single().id)
     }
 }
