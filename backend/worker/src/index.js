@@ -470,6 +470,19 @@ export function shouldRunKhlRefresh(lastAttemptAt, now = Date.now()) {
   return nowMs - lastAttempt >= 60 * 60 * 1000;
 }
 
+export const KHL_LOOKAHEAD_DAYS = 7;
+
+export function getKhlQueryDateRange(now = new Date()) {
+  const start = new Date(now);
+  if (!Number.isFinite(start.getTime())) throw new Error("invalid_khl_query_date");
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + KHL_LOOKAHEAD_DAYS);
+  return {
+    from: start.toISOString().slice(0, 10),
+    to: end.toISOString().slice(0, 10),
+  };
+}
+
 async function refreshKhl(env) {
   if (!env.SPORTSTATS_API_KEY || !env.SPORT_DATA) return;
   const checkedAt = new Date().toISOString();
@@ -478,8 +491,7 @@ async function refreshKhl(env) {
     if (!shouldRunKhlRefresh(lastAttemptAt, Date.parse(checkedAt))) return;
     // Record attempts before the provider call, including failed attempts.
     await env.SPORT_DATA.put("meta:khl:last-attempt-at", checkedAt, { expirationTtl: 7200 });
-    const from = utcDate(0);
-    const to = utcDate(3);
+    const { from, to } = getKhlQueryDateRange(new Date(checkedAt));
     const url = "https://api.sportstatsapi.com/api/v1/hockey/matches?league_id=l49c&date_from=" + from + "&date_to=" + to + "&future=true&limit=100";
     const payload = await providerJson(url, "Bearer " + env.SPORTSTATS_API_KEY, "Authorization");
     const events = normalizeKhl(payload);
