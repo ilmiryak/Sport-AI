@@ -31,6 +31,7 @@ fun LazyListScope.AnalyticsSection(
         .filter { it.isNotBlank() }
         .distinctBy { it.lowercase() }
         .take(8)
+    val oddsEvents = sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20)
 
     item {
         Text("Вид спорта", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -55,6 +56,44 @@ fun LazyListScope.AnalyticsSection(
             "Форма команд",
             "Показаны результаты последних завершённых матчей из уже загруженных и сохранённых событий. Это описательная статистика, не прогноз."
         )
+    }
+
+    item {
+        AnalyticsInfoCard(
+            "Коэффициенты BetBoom",
+            if (oddsEvents.isEmpty()) {
+                "Для выбранного вида спорта пока нет подтверждённых линий BetBoom. Коэффициенты появятся только при совпадении матча с данными букмекера."
+            } else {
+                "Ниже показаны реальные рынки и цены BetBoom, полученные через API-Sport.ru."
+            }
+        )
+    }
+
+    if (oddsEvents.isNotEmpty()) {
+        items(oddsEvents, key = { "betboom-${it.id}" }) { event ->
+            val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    odds?.markets?.take(4)?.forEach { market ->
+                        Text(market.label, color = Color(0xFF35D07F), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        market.selections.take(4).forEach { selection ->
+                            val price = when {
+                                selection.factor != null -> formatOdds(selection.factor)
+                                selection.lines.isNotEmpty() -> selection.lines.take(4).joinToString(" · ") {
+                                    "${formatOdds(it.argument)}: ${formatOdds(it.factor)}"
+                                }
+                                else -> "—"
+                            }
+                            Text("${selection.label}: $price", color = Color(0xFF9AA6B2), fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (teams.isEmpty()) {
