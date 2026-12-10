@@ -1,0 +1,70 @@
+package com.example.sportai
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
+    val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
+    if (odds == null || odds.markets.isEmpty()) return
+
+    val fresh = isBetBoomOddsFresh(odds.updatedAt)
+    val activeMarkets = odds.markets.filterNot { it.suspended }
+    val visibleMarkets = if (compact) 2 else 4
+    val visibleSelections = if (compact) 3 else 5
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFF151C23),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303B46))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text("BETBOOM · КОЭФФИЦИЕНТЫ", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            when {
+                !fresh -> Text("Линия устарела — коэффициенты скрыты", color = Color(0xFFFFC857), fontSize = 11.sp)
+                !odds.isBettingActive -> Text("Приём ставок приостановлен", color = Color(0xFFFFC857), fontSize = 11.sp)
+                activeMarkets.isEmpty() -> Text("Нет открытых рынков", color = Color(0xFFFFC857), fontSize = 11.sp)
+                else -> {
+                    activeMarkets.take(visibleMarkets).forEach { market ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(market.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            market.selections.take(visibleSelections).forEach { selection ->
+                                val value = when {
+                                    selection.factor != null -> formatOdds(selection.factor)
+                                    selection.lines.isNotEmpty() -> selection.lines.take(3).joinToString("  ·  ") {
+                                        "${formatOdds(it.argument)}: ${formatOdds(it.factor)}"
+                                    }
+                                    else -> "—"
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(selection.label, color = Color(0xFF9AA6B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                    Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
