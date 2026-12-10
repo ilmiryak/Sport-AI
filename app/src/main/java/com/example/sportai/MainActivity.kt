@@ -344,7 +344,7 @@ private fun BetBoomOddsPreview(event: SportEvent) {
         val summary = when {
             !oddsFresh -> "коэффициенты устарели"
             !odds.isBettingActive -> "приём ставок приостановлен"
-            activeMarkets.isEmpty() -> "все рынки приостановлены"
+            activeMarkets.isEmpty() -> "нет доступных открытых рынков"
             prices.isNotEmpty() -> prices.joinToString(" · ")
             else -> "доступно рынков: ${activeMarkets.size}"
         }
