@@ -2,6 +2,10 @@ name = "sport-ai"
 main = "src/index.js"
 compatibility_date = "2026-12-08"
 
+# Enable Cloudflare Worker Preview URLs for pull requests.
+preview_urls = true
+previews = { }
+
 [[kv_namespaces]]
 binding = "SPORT_DATA"
 id = "a05c1fc83e9e486b9c802130d1e5e85d"
