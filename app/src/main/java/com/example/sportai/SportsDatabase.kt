@@ -9,7 +9,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
     context,
     "sport_master.db",
     null,
-    4
+    5
 ) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -54,6 +54,20 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX index_bets_placed_at ON bets(placed_at)")
+
+        db.execSQL(
+            """
+            CREATE TABLE odds_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT NOT NULL,
+                captured_at INTEGER NOT NULL,
+                provider_updated_at INTEGER,
+                signature TEXT NOT NULL,
+                odds_json TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX index_odds_snapshots_event_captured ON odds_snapshots(event_id, captured_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -86,6 +100,22 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             )
             db.execSQL("CREATE INDEX index_bets_placed_at ON bets(placed_at)")
         }
+
+        if (oldVersion < 5) {
+            db.execSQL(
+                """
+                CREATE TABLE odds_snapshots (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL,
+                    captured_at INTEGER NOT NULL,
+                    provider_updated_at INTEGER,
+                    signature TEXT NOT NULL,
+                    odds_json TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX index_odds_snapshots_event_captured ON odds_snapshots(event_id, captured_at)")
+        }
     }
 
     fun saveEvents(events: List<SportEvent>) {
@@ -112,6 +142,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                     put("saved_at", System.currentTimeMillis())
                 }
                 db.insertWithOnConflict("events", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+                saveOddsSnapshot(db, event)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -190,6 +221,75 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         }
         return events
     }
+
+    private fun saveOddsSnapshot(db: SQLiteDatabase, event: SportEvent) {
+        val rawOdds = event.betBoomOddsJson?.takeIf { it.isNotBlank() } ?: return
+        val parsed = parseBetBoomOdds(rawOdds) ?: return
+        val signature = oddsSnapshotSignature(parsed) ?: return
+        val lastSignature = db.query(
+            "odds_snapshots",
+            arrayOf("signature"),
+            "event_id = ?",
+            arrayOf(event.id),
+            null,
+            null,
+            "captured_at DESC",
+            "1"
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        if (lastSignature == signature) return
+
+        val values = ContentValues().apply {
+            put("event_id", event.id)
+            put("captured_at", System.currentTimeMillis())
+            if (parsed.updatedAt == null) putNull("provider_updated_at")
+            else put("provider_updated_at", parsed.updatedAt)
+            put("signature", signature)
+            put("odds_json", rawOdds)
+        }
+        db.insertOrThrow("odds_snapshots", null, values)
+        db.execSQL(
+            """
+            DELETE FROM odds_snapshots
+            WHERE event_id = ?
+              AND id NOT IN (
+                  SELECT id FROM odds_snapshots
+                  WHERE event_id = ?
+                  ORDER BY captured_at DESC
+                  LIMIT 200
+              )
+            """.trimIndent(),
+            arrayOf(event.id, event.id)
+        )
+    }
+
+    fun getOddsSnapshots(eventId: String, limit: Int = 50): List<OddsSnapshot> {
+        val snapshots = mutableListOf<OddsSnapshot>()
+        readableDatabase.query(
+            "odds_snapshots",
+            arrayOf("id", "event_id", "captured_at", "provider_updated_at", "signature", "odds_json"),
+            "event_id = ?",
+            arrayOf(eventId),
+            null,
+            null,
+            "captured_at DESC",
+            limit.coerceIn(1, 200).toString()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                snapshots += OddsSnapshot(
+                    id = cursor.getLong(0),
+                    eventId = cursor.getString(1),
+                    capturedAt = cursor.getLong(2),
+                    providerUpdatedAt = if (cursor.isNull(3)) null else cursor.getLong(3),
+                    signature = cursor.getString(4),
+                    oddsJson = cursor.getString(5)
+                )
+            }
+        }
+        return snapshots
+    }
+
     fun saveBet(bet: BetRecord) {
         val values = ContentValues().apply {
             put("id", bet.id)
