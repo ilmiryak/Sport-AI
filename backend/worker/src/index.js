@@ -295,6 +295,9 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
         env.APISPORT_API_KEY,
         "Authorization"
       );
+      if (!Array.isArray(payload?.matches)) {
+        throw new Error("API-Sport.ru returned an unexpected response: matches is not an array");
+      }
       const matches = normalizeBetBoomMatches(payload);
       await env.SPORT_DATA.put(`odds:${sport}`, JSON.stringify({
         matches,
