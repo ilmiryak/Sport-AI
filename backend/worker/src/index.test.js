@@ -69,6 +69,7 @@ test("tennis normalizer does not invent a score when it is absent", () => {
     score: null,
   }] });
   assert.equal(event.homeName, "Player A");
+  assert.equal(event.providerEventId, "31");
   assert.equal(event.homeScore, null);
   assert.equal(event.awayScore, null);
 });
