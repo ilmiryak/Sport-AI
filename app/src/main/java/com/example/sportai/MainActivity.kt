@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -58,16 +61,18 @@ fun SportAITheme(content: @Composable () -> Unit) {
 fun SportMasterApp() {
     var selectedSport by remember { mutableStateOf("Футбол") }
     var selectedSection by remember { mutableStateOf("События") }
+    var selectedEvent by remember { mutableStateOf<SportEvent?>(null) }
     var feed by remember { mutableStateOf<FeedResult?>(null) }
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var isForeground by remember { mutableStateOf(true) }
     val dataRepository = remember {
         val sources = buildList<SportsDataSource> {
-            add(EspnScoreboardProvider())
+            // Prefer the normalized SPORT MASTER AI feed; ESPN remains the fallback.
             if (BuildConfig.SPORTS_BACKEND_URL.isNotBlank()) {
                 add(BackendSportsDataSource(BuildConfig.SPORTS_BACKEND_URL))
             }
+            add(EspnScoreboardProvider())
         }
         SportsDataRepository(sources)
     }
@@ -214,7 +219,7 @@ fun SportMasterApp() {
                     }
                 }
                 if (!loading && upcomingEvents.isNotEmpty()) {
-                    items(upcomingEvents, key = { it.id }) { event -> EventCard(event) }
+                    items(upcomingEvents, key = { it.id }) { event -> EventCard(event, onClick = { selectedEvent = event }) }
                 } else if (!loading) {
                     item { SectionCard("Нет предстоящих матчей", "Сейчас нет событий со статусом ожидания или в эфире. Завершённые матчи находятся во вкладке «Результаты».", "События") }
                 }
@@ -244,7 +249,7 @@ fun SportMasterApp() {
                     }
                 }
                 if (!loading && completedEvents.isNotEmpty()) {
-                    items(completedEvents, key = { it.id }) { event -> EventCard(event, isResult = true) }
+                    items(completedEvents, key = { it.id }) { event -> EventCard(event, isResult = true, onClick = { selectedEvent = event }) }
                 } else if (!loading) {
                     item { SectionCard("Пока нет результатов", "Когда источник подтвердит завершение матча, он автоматически появится здесь. Перенесённые и отменённые встречи не попадут в результаты.", "История матчей") }
                 }
@@ -297,13 +302,43 @@ fun SportMasterApp() {
                 contentColor = Accent
             )
         }
+        selectedEvent?.let { event ->
+            AlertDialog(
+                onDismissRequest = { selectedEvent = null },
+                title = { Text(event.league, color = Accent) },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            (if (event.sport == "Теннис") "Счёт по сетам: " else "Счёт: ") +
+                                listOfNotNull(event.homeScore, event.awayScore).joinToString(" : ").ifBlank { "ещё не начался" },
+                            color = Accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Статус: ${event.status}", color = Muted)
+                        Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted)
+                        Text("Источник: ${event.source}", color = Muted)
+                        Divider(color = Muted.copy(alpha = 0.25f))
+                        BetBoomOddsBlock(event, compact = false)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { selectedEvent = null }) { Text("Закрыть", color = Accent) }
+                },
+                containerColor = Panel
+            )
+        }
         }
     }
 }
 
 @Composable
-fun EventCard(event: SportEvent, isResult: Boolean = false) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+fun EventCard(event: SportEvent, isResult: Boolean = false, onClick: () -> Unit = {}) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(event.league, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
