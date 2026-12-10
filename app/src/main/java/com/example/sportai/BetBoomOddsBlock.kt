@@ -53,22 +53,43 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
             } else {
                     odds.markets.take(visibleMarkets).forEach { market ->
                         val probabilities = remember(market) { MarketProbabilityCalculator.calculate(market) }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(market.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            market.selections.take(visibleSelections).forEach { selection ->
-                                val value = when {
-                                    selection.factor != null -> formatOdds(selection.factor)
-                                    selection.lines.isNotEmpty() -> selection.lines.take(3).joinToString("  ·  ") {
-                                        "${formatOdds(it.argument)}: ${formatOdds(it.factor)}"
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(market.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            if (compact) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    market.selections.take(3).forEach { selection ->
+                                        val value = selection.factor?.let(::formatOdds)
+                                            ?: selection.lines.firstOrNull()?.factor?.let(::formatOdds) ?: "—"
+                                        Surface(
+                                            modifier = Modifier.weight(1f),
+                                            color = Color(0xFF202B35),
+                                            shape = RoundedCornerShape(9.dp),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF354451))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(selection.label, color = Color(0xFF9AA6B2), fontSize = 9.sp, maxLines = 1)
+                                                Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                     }
-                                    else -> "—"
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(selection.label, color = Color(0xFF9AA6B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                    Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                market.selections.take(visibleSelections).forEach { selection ->
+                                    val value = when {
+                                        selection.factor != null -> formatOdds(selection.factor)
+                                        selection.lines.isNotEmpty() -> selection.lines.take(3).joinToString("  ·  ") {
+                                            "${formatOdds(it.argument)}: ${formatOdds(it.factor)}"
+                                        }
+                                        else -> "—"
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(selection.label, color = Color(0xFF9AA6B2), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                        Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
 
