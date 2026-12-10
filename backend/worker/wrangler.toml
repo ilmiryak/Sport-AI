@@ -5,15 +5,11 @@ compatibility_date = "2026-12-08"
 # Enable Cloudflare Worker Preview URLs for pull requests.
 preview_urls = true
 
-# Production storage (leave unchanged).
+# Production KV plus an isolated local/remote preview namespace.
 [[kv_namespaces]]
 binding = "SPORT_DATA"
 id = "a05c1fc83e9e486b9c802130d1e5e85d"
-
-# Isolated KV storage for Worker Previews.
-[[previews.kv_namespaces]]
-binding = "SPORT_DATA"
-id = "8125d7a779384fe0a79cfbc7d1ce1f2e"
+preview_id = "8125d7a779384fe0a79cfbc7d1ce1f2e"
 
 [[d1_databases]]
 binding = "DB"
