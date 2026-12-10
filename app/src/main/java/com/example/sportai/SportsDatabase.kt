@@ -9,7 +9,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
     context,
     "sport_master.db",
     null,
-    3
+    4
 ) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -33,6 +33,26 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX index_events_sport ON events(sport)")
+        db.execSQL(
+            """
+            CREATE TABLE bets (
+                id TEXT PRIMARY KEY NOT NULL,
+                event_id TEXT NOT NULL,
+                sport TEXT NOT NULL,
+                league TEXT NOT NULL,
+                home_name TEXT NOT NULL,
+                away_name TEXT NOT NULL,
+                market TEXT NOT NULL,
+                selection TEXT NOT NULL,
+                odds REAL NOT NULL,
+                stake REAL NOT NULL,
+                placed_at INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                settled_at INTEGER
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX index_bets_placed_at ON bets(placed_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -41,6 +61,29 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         }
         if (oldVersion < 3) {
             db.execSQL("ALTER TABLE events ADD COLUMN tennis_games_score TEXT")
+        }
+        if (oldVersion < 4) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE bets (
+                            id TEXT PRIMARY KEY NOT NULL,
+                            event_id TEXT NOT NULL,
+                            sport TEXT NOT NULL,
+                            league TEXT NOT NULL,
+                            home_name TEXT NOT NULL,
+                            away_name TEXT NOT NULL,
+                            market TEXT NOT NULL,
+                            selection TEXT NOT NULL,
+                            odds REAL NOT NULL,
+                            stake REAL NOT NULL,
+                            placed_at INTEGER NOT NULL,
+                            status TEXT NOT NULL,
+                            settled_at INTEGER
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX index_bets_placed_at ON bets(placed_at)")
+            
         }
     }
 
@@ -146,4 +189,61 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         }
         return events
     }
+    fun saveBet(bet: BetRecord) {
+        val values = ContentValues().apply {
+            put("id", bet.id)
+            put("event_id", bet.eventId)
+            put("sport", bet.sport)
+            put("league", bet.league)
+            put("home_name", bet.homeName)
+            put("away_name", bet.awayName)
+            put("market", bet.market)
+            put("selection", bet.selection)
+            put("odds", bet.odds)
+            put("stake", bet.stake)
+            put("placed_at", bet.placedAt)
+            put("status", bet.status.name)
+            if (bet.settledAt == null) putNull("settled_at") else put("settled_at", bet.settledAt)
+        }
+        writableDatabase.insertOrThrow("bets", null, values)
+    }
+
+    fun getBets(): List<BetRecord> {
+        val bets = mutableListOf<BetRecord>()
+        readableDatabase.query(
+            "bets",
+            arrayOf("id", "event_id", "sport", "league", "home_name", "away_name",
+                "market", "selection", "odds", "stake", "placed_at", "status", "settled_at"),
+            null, null, null, null, "placed_at DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val status = runCatching { BetStatus.valueOf(cursor.getString(11)) }.getOrDefault(BetStatus.OPEN)
+                bets += BetRecord(
+                    id = cursor.getString(0),
+                    eventId = cursor.getString(1),
+                    sport = cursor.getString(2),
+                    league = cursor.getString(3),
+                    homeName = cursor.getString(4),
+                    awayName = cursor.getString(5),
+                    market = cursor.getString(6),
+                    selection = cursor.getString(7),
+                    odds = cursor.getDouble(8),
+                    stake = cursor.getDouble(9),
+                    placedAt = cursor.getLong(10),
+                    status = status,
+                    settledAt = if (cursor.isNull(12)) null else cursor.getLong(12)
+                )
+            }
+        }
+        return bets
+    }
+
+    fun updateBetStatus(id: String, status: BetStatus, settledAt: Long = System.currentTimeMillis()): Int {
+        val values = ContentValues().apply {
+            put("status", status.name)
+            put("settled_at", if (status == BetStatus.OPEN) null else settledAt)
+        }
+        return writableDatabase.update("bets", values, "id = ?", arrayOf(id))
+    }
+
 }
