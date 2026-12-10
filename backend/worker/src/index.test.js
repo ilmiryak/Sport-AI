@@ -74,6 +74,18 @@ test("tennis normalizer does not invent a score when it is absent", () => {
   assert.equal(event.awayScore, null);
 });
 
+test("tennis normalizer preserves set wins and per-set games", () => {
+  const [event] = normalizeTennis({ data: [{
+    id: 32, tournament: "ATP event", status: "live",
+    scheduled_time: "2026-12-10T12:00:00Z",
+    players: { p1: { name: "Player A" }, p2: { name: "Player B" } },
+    score: { sets: [1, 0], games: [[6, 3], [4, 2]] },
+  }] });
+  assert.equal(event.homeScore, "1");
+  assert.equal(event.awayScore, "0");
+  assert.equal(event.tennisGamesScore, "6-4, 3-2");
+});
+
 test("normalizers discard incomplete rows", () => {
   assert.deepEqual(normalizeFootball({ data: [{ id: 1, home_team: "Only one team" }] }), []);
   assert.deepEqual(normalizeHockey({ data: null }), []);
