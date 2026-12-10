@@ -73,7 +73,7 @@ fun LazyListScope.AnalyticsSection(
         items(oddsEvents, key = { "betboom-${it.id}" }) { event ->
             val odds = remember(event.betBoomOddsJson) { parseBetBoomOdds(event.betBoomOddsJson) }
             val activeMarkets = odds
-                ?.takeIf { it.isBettingActive }
+                ?.takeIf { it.isBettingActive && isBetBoomOddsFresh(it.updatedAt) }
                 ?.markets
                 ?.filterNot { it.suspended }
                 .orEmpty()
