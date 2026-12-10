@@ -1,7 +1,6 @@
 package com.example.sportai
 
 import java.time.Instant
-import java.util.Locale
 
 data class MatchBacktestSummary(
     val sport: String,
