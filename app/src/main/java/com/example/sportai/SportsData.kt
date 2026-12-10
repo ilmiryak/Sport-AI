@@ -445,3 +445,21 @@ internal fun parseEspnTennisScoreboard(payload: String, defaultLeague: String): 
         emptyList()
     }
 }
+
+/**
+ * A later feed snapshot may omit scores or optional details that were present
+ * in an earlier snapshot. Keep known results and details instead of erasing
+ * the device's local match history during a refresh.
+ */
+internal fun mergePersistedEvent(existing: SportEvent?, incoming: SportEvent): SportEvent {
+    if (existing == null) return incoming
+    val existingIsCompleted = MatchStatus.isCompleted(existing)
+    val incomingIsCompleted = MatchStatus.isCompleted(incoming)
+    return incoming.copy(
+        status = if (existingIsCompleted && !incomingIsCompleted) existing.status else incoming.status,
+        homeScore = incoming.homeScore?.takeIf { it.isNotBlank() } ?: existing.homeScore,
+        awayScore = incoming.awayScore?.takeIf { it.isNotBlank() } ?: existing.awayScore,
+        betBoomOddsJson = incoming.betBoomOddsJson?.takeIf { it.isNotBlank() } ?: existing.betBoomOddsJson,
+        tennisGamesScore = incoming.tennisGamesScore?.takeIf { it.isNotBlank() } ?: existing.tennisGamesScore
+    )
+}
