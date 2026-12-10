@@ -579,7 +579,7 @@ export default {
           env.SPORT_DATA.get("events:tennis:status", "json"),
         ]);
         const parts = [live, upcoming].filter(Boolean);
-        if (parts.length) {
+        if (parts.length || tennisStatus) {
           snapshot = {
             events: [...new Map(parts.flatMap((part) => part.events || []).map((event) => [event.id, event])).values()]
               .sort((a, b) => a.startTime.localeCompare(b.startTime)),
