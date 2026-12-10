@@ -256,8 +256,8 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
     if (!shouldRunBetBoomRefresh(lastAttemptAt, Date.parse(checkedAt))) return;
     // Set the shared throttle before making provider calls. The free key is limited to 100 calls/day.
     await env.SPORT_DATA.put("meta:betboom:last-attempt-at", checkedAt, { expirationTtl: 10800 });
-    const dateFrom = utcDate(0);
-    const dateTo = utcDate(1);
+    const dateFrom = moscowDate(0);
+    const dateTo = moscowDate(1);
     const results = await Promise.allSettled(Object.entries(BETBOOM_SPORT_SLUGS).map(async ([sport, slug]) => {
       const params = new URLSearchParams({
         date_from: dateFrom,
@@ -358,6 +358,17 @@ async function persistDailySnapshot(env, sport, freshEvents, successfulDates, er
 function utcDate(offsetDays = 0) {
   const date = new Date(Date.now() + offsetDays * 86400000);
   return date.toISOString().slice(0, 10);
+}
+
+function moscowDate(offsetDays = 0) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(Date.now() + offsetDays * 86400000));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 async function refreshFootball(env) {
