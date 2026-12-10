@@ -23,7 +23,8 @@ data class SportEvent(
     val awayName: String,
     val homeScore: String?,
     val awayScore: String?,
-    val source: String
+    val source: String,
+    val betBoomOddsJson: String? = null
 )
 
 data class FeedResult(
@@ -32,6 +33,85 @@ data class FeedResult(
     val updatedAt: String,
     val message: String? = null
 )
+
+
+data class BetBoomOddsLine(val argument: Double, val factor: Double)
+data class BetBoomOddsSelection(
+    val label: String,
+    val factor: Double?,
+    val lines: List<BetBoomOddsLine>
+)
+data class BetBoomOddsMarket(
+    val key: String,
+    val label: String,
+    val status: String?,
+    val suspended: Boolean,
+    val selections: List<BetBoomOddsSelection>
+)
+data class BetBoomOdds(
+    val updatedAt: Long?,
+    val isBettingActive: Boolean,
+    val markets: List<BetBoomOddsMarket>
+)
+
+fun parseBetBoomOdds(raw: String?): BetBoomOdds? = runCatching {
+    if (raw.isNullOrBlank()) return@runCatching null
+    val root = JSONObject(raw)
+    val marketsObject = root.optJSONObject("markets") ?: return@runCatching null
+    val markets = mutableListOf<BetBoomOddsMarket>()
+    val marketKeys = marketsObject.keys()
+    while (marketKeys.hasNext()) {
+        val key = marketKeys.next()
+        val market = marketsObject.optJSONObject(key) ?: continue
+        val marketName = market.optJSONObject("name")?.optString("ru")
+            ?.takeIf { it.isNotBlank() } ?: key
+        val stakes = market.optJSONObject("stakes")
+        val stakeKeys = market.optJSONArray("stakeKeys")
+        val orderedKeys = mutableListOf<String>()
+        if (stakeKeys != null) {
+            for (index in 0 until stakeKeys.length()) {
+                stakeKeys.optString(index).takeIf { it.isNotBlank() }?.let(orderedKeys::add)
+            }
+        }
+        if (orderedKeys.isEmpty() && stakes != null) {
+            val iterator = stakes.keys()
+            while (iterator.hasNext()) orderedKeys.add(iterator.next())
+        }
+        val selections = orderedKeys.mapNotNull { stakeKey ->
+            val stake = stakes?.optJSONObject(stakeKey) ?: return@mapNotNull null
+            val label = stake.optJSONObject("name")?.optString("ru")
+                ?.takeIf { it.isNotBlank() } ?: stakeKey
+            val factor = if (stake.has("factor") && !stake.isNull("factor")) {
+                stake.optDouble("factor").takeIf { it > 0.0 }
+            } else null
+            val lines = mutableListOf<BetBoomOddsLine>()
+            val lineArray = stake.optJSONArray("lines")
+            if (lineArray != null) {
+                for (lineIndex in 0 until lineArray.length()) {
+                    val line = lineArray.optJSONObject(lineIndex) ?: continue
+                    val lineFactor = line.optDouble("factor", -1.0)
+                    val argument = line.optDouble("argument", Double.NaN)
+                    if (lineFactor > 0.0 && argument.isFinite()) {
+                        lines += BetBoomOddsLine(argument, lineFactor)
+                    }
+                }
+            }
+            BetBoomOddsSelection(label, factor, lines)
+        }
+        markets += BetBoomOddsMarket(
+            key = key,
+            label = marketName,
+            status = market.optString("status").takeIf { it.isNotBlank() && it != "null" },
+            suspended = market.optBoolean("suspended", false),
+            selections = selections
+        )
+    }
+    BetBoomOdds(
+        updatedAt = if (root.has("updatedAt") && !root.isNull("updatedAt")) root.optLong("updatedAt") else null,
+        isBettingActive = root.optBoolean("isBettingActive", true),
+        markets = markets
+    )
+}.getOrNull()
 
 interface SportsDataSource {
     val sourceName: String
