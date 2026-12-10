@@ -337,7 +337,7 @@ fun SportMasterApp() {
 }
 
 @Composable
-fun EventCard(event: SportEvent, isResult: Boolean = false, onClick: () -> Unit = {})
+fun EventCard(event: SportEvent, isResult: Boolean = false, onClick: () -> Unit = {}) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
