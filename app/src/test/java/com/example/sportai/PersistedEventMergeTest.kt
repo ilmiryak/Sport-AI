@@ -83,6 +83,31 @@ class PersistedEventMergeTest {
     }
 
     @Test
+    fun blankIncomingMetadataDoesNotEraseSavedMatchIdentity() {
+        val saved = event("LIVE", homeScore = "1", awayScore = "0")
+        val incoming = event("LIVE", homeScore = "2").copy(
+            league = "",
+            name = "",
+            startTime = "",
+            status = "",
+            homeName = "",
+            awayName = "",
+            source = ""
+        )
+
+        val merged = mergePersistedEvent(saved, incoming)
+
+        assertEquals(saved.league, merged.league)
+        assertEquals(saved.name, merged.name)
+        assertEquals(saved.startTime, merged.startTime)
+        assertEquals(saved.status, merged.status)
+        assertEquals(saved.homeName, merged.homeName)
+        assertEquals(saved.awayName, merged.awayName)
+        assertEquals(saved.source, merged.source)
+        assertEquals("2", merged.homeScore)
+    }
+
+    @Test
     fun firstSnapshotIsStoredUnchanged() {
         val incoming = event("FT", "3", "2")
 
