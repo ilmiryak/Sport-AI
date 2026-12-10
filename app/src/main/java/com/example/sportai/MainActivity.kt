@@ -78,7 +78,7 @@ fun SportMasterApp() {
     val coroutineScope = rememberCoroutineScope()
     val sports = listOf("Футбол", "Теннис", "Хоккей")
     val allEvents = feed?.events.orEmpty()
-    val upcomingEvents = allEvents.filterNot { MatchStatus.isCompleted(it) }
+    val upcomingEvents = allEvents.filterNot { MatchStatus.isCompleted(it) || MatchStatus.isUnavailable(it) }
     val completedEvents = allEvents.filter { MatchStatus.isCompleted(it) }.sortedByDescending { it.startTime }
 
     DisposableEffect(lifecycleOwner) {
