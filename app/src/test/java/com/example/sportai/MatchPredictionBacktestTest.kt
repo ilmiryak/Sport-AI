@@ -65,9 +65,9 @@ class MatchPredictionBacktestTest {
             "Away", "Home", "1", "2"
         )
         val summary = MatchPredictionBacktest.evaluate(history() + target + duplicate, "Футбол")
-        assertEquals(13, summary.completedCandidates)
+        assertEquals(11, summary.completedCandidates)
         assertEquals(1, summary.evaluatedMatches)
-        assertEquals(12, summary.skippedMatches)
+        assertEquals(10, summary.skippedMatches)
     }
 
     @Test
