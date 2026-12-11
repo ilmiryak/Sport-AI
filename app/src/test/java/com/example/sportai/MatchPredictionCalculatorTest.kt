@@ -57,6 +57,19 @@ class MatchPredictionCalculatorTest {
     }
 
     @Test
+    fun duplicateProviderRowsDoNotInflateTeamHistory() {
+        val base = history()
+        val duplicate = event(
+            "duplicate-home-4", "2026-12-05T14:00:00+02:00",
+            "H Opponent 4", "Home", "1", "2"
+        )
+        val assessment = MatchPredictionCalculator.predict(target(), base + duplicate)
+        assertNotNull(assessment.prediction)
+        assertEquals(5, assessment.homeSampleSize)
+        assertEquals(5, assessment.awaySampleSize)
+    }
+
+    @Test
     fun hockeyEstimateIsTwoWayAndUsesHockeyTotal() {
         val assessment = MatchPredictionCalculator.predict(target("Хоккей"), history("Хоккей"))
         val prediction = assessment.prediction
