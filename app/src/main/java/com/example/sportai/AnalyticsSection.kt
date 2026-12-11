@@ -34,7 +34,7 @@ fun LazyListScope.AnalyticsSection(
         .distinctBy { it.lowercase() }
         .take(8)
     val oddsEvents = if (showOdds) sportEvents.filter { !it.betBoomOddsJson.isNullOrBlank() }.take(20) else emptyList()
-    val predictionEvents = if (selectedSport == "Теннис") emptyList() else sportEvents.filter { event ->
+    val predictionEvents = sportEvents.filter { event ->
         !MatchStatus.isCompleted(event) &&
             !MatchStatus.isUnavailable(event) &&
             runCatching { Instant.parse(event.startTime).isAfter(Instant.now()) }.getOrDefault(false)
@@ -84,8 +84,8 @@ fun LazyListScope.AnalyticsSection(
 
     item {
         AnalyticsInfoCard(
-            if (selectedSport == "Теннис") "Теннис: статистика формы" else "Экспериментальная оценка матча",
-            if (selectedSport == "Теннис") "Для тенниса пока показывается только описательная статистика сохранённых результатов. Отдельная модель теннисных матчей ещё не реализована." else "Для футбола и хоккея используется простая пуассоновская модель на основе последних завершённых матчей. Нужны минимум 5 матчей с полным счётом для каждой команды. Результаты ниже проверяются на сохранённой истории без использования будущих матчей. Модель не откалибрована и остаётся экспериментальной."
+            if (selectedSport == "Теннис") "Экспериментальная оценка теннисного матча" else "Экспериментальная оценка матча",
+            if (selectedSport == "Теннис") "Для тенниса используется базовый Elo-рейтинг по сохранённым завершённым матчам. Нужны минимум 3 более ранних матча для каждого игрока. Нет поправок на покрытие, турнир, травмы и текущую форму; модель не откалибрована." else "Для футбола и хоккея используется простая пуассоновская модель на основе последних завершённых матчей. Нужны минимум 5 матчей с полным счётом для каждой команды. Результаты ниже проверяются на сохранённой истории без использования будущих матчей. Модель не откалибрована и остаётся экспериментальной."
         )
     }
 
@@ -96,7 +96,7 @@ fun LazyListScope.AnalyticsSection(
         }
     }
 
-    if (selectedSport != "Теннис" && predictionEvents.isEmpty()) {
+    if (predictionEvents.isEmpty()) {
         item {
             AnalyticsInfoCard(
                 "Нет предстоящих матчей для оценки",
@@ -105,10 +105,17 @@ fun LazyListScope.AnalyticsSection(
         }
     } else if (predictionEvents.isNotEmpty()) {
         items(predictionEvents, key = { "prediction-" + it.id }) { event ->
-            val assessment = remember(event, sportEvents) {
-                MatchPredictionCalculator.predict(event, sportEvents)
+            if (selectedSport == "Теннис") {
+                val assessment = remember(event, sportEvents) {
+                    TennisPredictionCalculator.predict(event, sportEvents)
+                }
+                TennisPredictionCard(event, assessment)
+            } else {
+                val assessment = remember(event, sportEvents) {
+                    MatchPredictionCalculator.predict(event, sportEvents)
+                }
+                MatchPredictionCard(event, assessment)
             }
-            MatchPredictionCard(event, assessment)
         }
     }
 
@@ -272,6 +279,45 @@ private fun MatchBacktestCard(summary: MatchBacktestSummary) {
                 color = Color(0xFF9AA6B2),
                 fontSize = 10.sp
             )
+        }
+    }
+}
+
+
+@Composable
+private fun TennisPredictionCard(event: SportEvent, assessment: TennisPredictionAssessment) {
+    val prediction = assessment.prediction
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(event.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(event.league, color = Color(0xFF9AA6B2), fontSize = 11.sp)
+            if (prediction == null) {
+                Text(
+                    "Недостаточно истории: ${event.homeName} — ${assessment.homeSampleSize}/3 матчей, ${event.awayName} — ${assessment.awaySampleSize}/3.",
+                    color = Color(0xFFFFC857),
+                    fontSize = 12.sp
+                )
+            } else {
+                Text(
+                    "Вероятность по Elo: ${prediction.homeWinPercent.toInt()}% · ${prediction.awayWinPercent.toInt()}%",
+                    color = Color(0xFF35D07F),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Рейтинг: ${event.homeName} ${prediction.homeRating.toInt()} · ${event.awayName} ${prediction.awayRating.toInt()}",
+                    color = Color.White,
+                    fontSize = 11.sp
+                )
+                Text(
+                    "История: ${prediction.homeSampleSize} матчей / ${prediction.awaySampleSize} матчей. Без поправок на покрытие, турнир и состав; оценка экспериментальная.",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 10.sp
+                )
+            }
         }
     }
 }
