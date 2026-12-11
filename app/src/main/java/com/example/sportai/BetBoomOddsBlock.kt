@@ -73,8 +73,8 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
         border = BorderStroke(1.dp, Color(0xFF303B46))
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("BETBOOM · ПОЛНАЯ ЛИНИЯ", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("Вероятности ниже рассчитаны по линии букмекера без пропорциональной маржи; это не независимый прогноз.", color = Color(0xFF9AA6B2), fontSize = 10.sp)
+            Text("ЛИНИИ БУКМЕКЕРОВ", color = Color(0xFF35D07F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Коэффициенты разных букмекеров показаны отдельно. Вероятности по линии не являются независимым прогнозом.", color = Color(0xFF9AA6B2), fontSize = 10.sp)
             if (!fresh) {
                 Text("Линия устарела" + formatOddsAge(odds.updatedAt) + ". Значения могут отличаться от текущих.", color = Color(0xFFFFC857), fontSize = 11.sp)
             } else if (!odds.isBettingActive) {
