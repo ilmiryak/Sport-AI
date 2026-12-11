@@ -101,7 +101,7 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                 )
             }
         }
-        val events = mergedEvents.values.sortedBy { eventStartTimeEpochMillis(it.startTime) ?: Long.MAX_VALUE }
+        val events = sortEventsByStartTime(mergedEvents.values.toList())
         val messages = results.mapNotNull { result ->
             result.message?.takeIf { it.isNotBlank() }?.let { "${result.source}: $it" }
         }.distinct()
@@ -154,7 +154,20 @@ internal fun eventStartTimeEpochMillis(value: String): Long? {
     }
 }
 
+internal fun sortEventsByStartTime(
+    events: List<SportEvent>,
+    descending: Boolean = false
+): List<SportEvent> = if (descending) {
+    events.sortedByDescending { eventStartTimeEpochMillis(it.startTime) ?: Long.MIN_VALUE }
+} else {
+    events.sortedBy { eventStartTimeEpochMillis(it.startTime) ?: Long.MAX_VALUE }
+}
+
 private fun normalizeEventTime(value: String): String {
+    val normalized = value.trim()
+    return eventStartTimeEpochMillis(normalized)?.toString() ?: normalized
+}
+
     val normalized = value.trim()
     return eventStartTimeEpochMillis(normalized)?.toString() ?: normalized
 }
