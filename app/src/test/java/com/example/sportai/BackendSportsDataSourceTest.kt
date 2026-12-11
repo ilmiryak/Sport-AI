@@ -129,6 +129,23 @@ class BackendSportsDataSourceTest {
         assertEquals(true, odds?.isBettingActive)
     }
 
+    @Test fun parsesOddsTimestampsWithColonTimezoneOffsets() {
+        val utc = """{"oddsUpdatedAt":"2026-12-10T11:06:56.657Z","events":[{"id":"utc","homeName":"A","awayName":"B","betBoomOdds":{"markets":{}}}]}"""
+        val plusFiveThirty = """{"oddsUpdatedAt":"2026-12-10T16:36:56.657+05:30","events":[{"id":"offset","homeName":"A","awayName":"B","betBoomOdds":{"markets":{}}}]}"""
+        val plusTwo = """{"oddsUpdatedAt":"2026-12-10T13:06:56.657+02:00","events":[{"id":"offset-two","homeName":"A","awayName":"B","betBoomOdds":{"markets":{}}}]}"""
+
+        val expected = 1796900816657L
+        assertEquals(expected, parseBetBoomOdds(parseBackendFeed(utc, "Футбол").events.single().betBoomOddsJson)?.updatedAt)
+        assertEquals(expected, parseBetBoomOdds(parseBackendFeed(plusFiveThirty, "Футбол").events.single().betBoomOddsJson)?.updatedAt)
+        assertEquals(expected, parseBetBoomOdds(parseBackendFeed(plusTwo, "Футбол").events.single().betBoomOddsJson)?.updatedAt)
+    }
+
+    @Test fun ignoresMalformedFeedLevelOddsTimestamp() {
+        val payload = """{"oddsUpdatedAt":"2026-12-10T11:06:56.657Z-extra","events":[{"id":"bad-time","homeName":"A","awayName":"B","betBoomOdds":{"markets":{}}}]}"""
+        val event = parseBackendFeed(payload, "Футбол").events.single()
+        assertNull(parseBetBoomOdds(event.betBoomOddsJson)?.updatedAt)
+    }
+
     @Test fun parsesTennisSetAndPerSetGameScores() {
         val payload = """
             {"events":[{
