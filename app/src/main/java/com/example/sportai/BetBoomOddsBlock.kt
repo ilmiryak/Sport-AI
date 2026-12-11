@@ -35,31 +35,49 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
     }
 
     if (compact) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                primaryMarket.selections.take(3).forEach { selection ->
-                    val value = selection.factor?.let(::formatOdds)
-                        ?: selection.lines.firstOrNull()?.factor?.let(::formatOdds) ?: "—"
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        color = Color(0xFF202B35),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, Color(0xFF354451))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 5.dp, horizontal = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(selection.label, color = Color(0xFF9AA6B2), fontSize = 8.sp, maxLines = 1)
-                            Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        val compactMarkets = remember(odds.markets) {
+            odds.markets.filter {
+                val key = it.key.lowercase()
+                key.contains("1x2") || key.contains("winner") || key.contains("match_result") ||
+                    key.contains("match-winner") || key.contains("result")
+            }.take(3).ifEmpty { listOf(primaryMarket) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            compactMarkets.forEach { market ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        market.label,
+                        color = Color(0xFF35D07F),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        market.selections.take(3).forEach { selection ->
+                            val value = selection.factor?.let(::formatOdds)
+                                ?: selection.lines.firstOrNull()?.factor?.let(::formatOdds) ?: "—"
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                color = Color(0xFF202B35),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Color(0xFF354451))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 5.dp, horizontal = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(selection.label, color = Color(0xFF9AA6B2), fontSize = 8.sp, maxLines = 1)
+                                    Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
             }
             if (!fresh) {
                 Text("Коэффициенты могут быть устаревшими", color = Color(0xFFFFC857), fontSize = 9.sp)
-            } else if (!odds.isBettingActive || primaryMarket.suspended) {
+            } else if (!odds.isBettingActive || compactMarkets.any { it.suspended }) {
                 Text("Линия приостановлена · показаны последние значения", color = Color(0xFFFFC857), fontSize = 9.sp)
             }
         }
