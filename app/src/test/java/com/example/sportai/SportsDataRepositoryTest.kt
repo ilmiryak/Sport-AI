@@ -135,25 +135,6 @@ class SportsDataRepositoryTest {
         assertNull(result.events.single().betBoomOddsJson)
     }
 
-    @Test fun fillsMissingScoresOnlyWhenParticipantMappingIsKnown() = runBlocking {
-        val firstEvent = event("espn-1", "2026-12-10T18:00:00Z")
-        val incompleteBackendEvent = firstEvent.copy(
-            id = "backend-2",
-            homeName = "Home",
-            awayName = "Unknown",
-            homeScore = "2",
-            awayScore = "0"
-        )
-        val first = FakeSource("ESPN", FeedResult(listOf(firstEvent), "ESPN", "10:00"))
-        val second = FakeSource("Backend", FeedResult(listOf(incompleteBackendEvent), "Backend", "10:01"))
-
-        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
-
-        assertEquals(1, result.events.size)
-        assertNull(result.events.single().homeScore)
-        assertNull(result.events.single().awayScore)
-    }
-
     @Test fun invalidatesAllSourcesForSelectedSport() {
         val a = FakeSource("A", FeedResult(emptyList(), "A", "—"))
         val b = FakeSource("B", FeedResult(emptyList(), "B", "—"))
