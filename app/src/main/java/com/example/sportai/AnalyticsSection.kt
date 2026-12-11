@@ -2,6 +2,7 @@ package com.example.sportai
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -173,7 +174,7 @@ private fun AnalyticsEmptyState(message: String) {
 }
 
 @Composable
-private fun AnalyticsCard(content: @Composable Column.() -> Unit) {
+private fun AnalyticsCard(content: @Composable ColumnScope.() -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = AnalyticsPanel),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
