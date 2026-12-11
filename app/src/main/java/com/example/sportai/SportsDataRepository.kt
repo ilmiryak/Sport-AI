@@ -84,11 +84,20 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                         !event.tennisGamesScore.isNullOrBlank() &&
                         existing.tennisGamesScore.isNullOrBlank()
                 existing.copy(
-                    homeScore = if (incomingTennisScoreIsRicher) incomingHomeScore else existing.homeScore ?: incomingHomeScore,
-                    awayScore = if (incomingTennisScoreIsRicher) incomingAwayScore else existing.awayScore ?: incomingAwayScore,
+                    homeScore = if (incomingTennisScoreIsRicher) {
+                        incomingHomeScore?.takeIf { it.isNotBlank() } ?: existing.homeScore?.takeIf { it.isNotBlank() }
+                    } else {
+                        existing.homeScore?.takeIf { it.isNotBlank() } ?: incomingHomeScore?.takeIf { it.isNotBlank() }
+                    },
+                    awayScore = if (incomingTennisScoreIsRicher) {
+                        incomingAwayScore?.takeIf { it.isNotBlank() } ?: existing.awayScore?.takeIf { it.isNotBlank() }
+                    } else {
+                        existing.awayScore?.takeIf { it.isNotBlank() } ?: incomingAwayScore?.takeIf { it.isNotBlank() }
+                    },
                     // Odds and tennis set strings are orientation-specific.
                     betBoomOddsJson = preferLatestBetBoomOdds(existing.betBoomOddsJson, event.betBoomOddsJson.takeIf { sameSides }),
-                    tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore.takeIf { sameSides }
+                    tennisGamesScore = existing.tennisGamesScore?.takeIf { it.isNotBlank() }
+                        ?: event.tennisGamesScore?.takeIf { sameSides && it.isNotBlank() }
                 )
             }
         }
