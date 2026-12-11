@@ -109,6 +109,51 @@ class SportsDataRepositoryTest {
         assertNull(result.events.single().betBoomOddsJson)
     }
 
+
+    @Test fun swapsTeamScoresWhenDuplicateProviderReversesParticipants() = runBlocking {
+        val firstEvent = event("espn-1", "2026-12-10T18:00:00Z")
+        val reversedBackendEvent = firstEvent.copy(
+            id = "backend-2",
+            homeName = "Away",
+            awayName = "Home",
+            homeScore = "1",
+            awayScore = "3",
+            tennisGamesScore = "4-6, 2-6",
+            betBoomOddsJson = """{"isBettingActive":true,"markets":{}}"""
+        )
+        val first = FakeSource("ESPN", FeedResult(listOf(firstEvent), "ESPN", "10:00"))
+        val second = FakeSource("Backend", FeedResult(listOf(reversedBackendEvent), "Backend", "10:01"))
+
+        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+
+        assertEquals(1, result.events.size)
+        assertEquals("Home", result.events.single().homeName)
+        assertEquals("Away", result.events.single().awayName)
+        assertEquals("3", result.events.single().homeScore)
+        assertEquals("1", result.events.single().awayScore)
+        assertNull(result.events.single().tennisGamesScore)
+        assertNull(result.events.single().betBoomOddsJson)
+    }
+
+    @Test fun fillsMissingScoresOnlyWhenParticipantMappingIsKnown() = runBlocking {
+        val firstEvent = event("espn-1", "2026-12-10T18:00:00Z")
+        val incompleteBackendEvent = firstEvent.copy(
+            id = "backend-2",
+            homeName = "Home",
+            awayName = "Unknown",
+            homeScore = "2",
+            awayScore = "0"
+        )
+        val first = FakeSource("ESPN", FeedResult(listOf(firstEvent), "ESPN", "10:00"))
+        val second = FakeSource("Backend", FeedResult(listOf(incompleteBackendEvent), "Backend", "10:01"))
+
+        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+
+        assertEquals(1, result.events.size)
+        assertNull(result.events.single().homeScore)
+        assertNull(result.events.single().awayScore)
+    }
+
     @Test fun invalidatesAllSourcesForSelectedSport() {
         val a = FakeSource("A", FeedResult(emptyList(), "A", "—"))
         val b = FakeSource("B", FeedResult(emptyList(), "B", "—"))
