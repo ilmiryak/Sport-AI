@@ -62,11 +62,13 @@ class TennisPredictionBacktestTest {
     @Test
     fun futureResultsDoNotChangeEarlierBacktestPrediction() {
         val target = event("target", "2026-01-05T10:00:00Z", "Alpha", "Delta", "2", "0")
-        val future = event("future", "2026-01-06T10:00:00Z", "Delta", "Alpha", "2", "0")
+        val future = event("future", "2026-01-06T10:00:00Z", "Future Player A", "Future Player B", "2", "0")
         val baseline = TennisPredictionBacktest.evaluate(priorHistory() + target)
         val withFuture = TennisPredictionBacktest.evaluate(priorHistory() + target + future)
         assertEquals(baseline.accuracyPercent!!, withFuture.accuracyPercent!!, 0.000001)
         assertEquals(baseline.brierScore!!, withFuture.brierScore!!, 0.000001)
+        assertEquals(baseline.evaluatedMatches, withFuture.evaluatedMatches)
+        assertEquals(baseline.skippedMatches + 1, withFuture.skippedMatches)
     }
 
     @Test
