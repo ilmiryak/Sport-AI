@@ -87,7 +87,7 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                     homeScore = if (incomingTennisScoreIsRicher) incomingHomeScore else existing.homeScore ?: incomingHomeScore,
                     awayScore = if (incomingTennisScoreIsRicher) incomingAwayScore else existing.awayScore ?: incomingAwayScore,
                     // Odds and tennis set strings are orientation-specific.
-                    betBoomOddsJson = existing.betBoomOddsJson ?: event.betBoomOddsJson.takeIf { sameSides },
+                    betBoomOddsJson = preferLatestBetBoomOdds(existing.betBoomOddsJson, event.betBoomOddsJson.takeIf { sameSides }),
                     tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore.takeIf { sameSides }
                 )
             }
