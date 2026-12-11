@@ -37,7 +37,7 @@ fun LazyListScope.AnalyticsSection(
         !MatchStatus.isCompleted(event) &&
             !MatchStatus.isUnavailable(event) &&
             (eventStartTimeEpochMillis(event.startTime)?.let { it > System.currentTimeMillis() } == true)
-    }.let(::sortEventsByStartTime).take(20)
+    }.let { sortEventsByStartTime(it) }.take(20)
 
     item {
         Text("Вид спорта", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
