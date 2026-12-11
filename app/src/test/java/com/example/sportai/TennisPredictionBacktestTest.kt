@@ -48,6 +48,18 @@ class TennisPredictionBacktestTest {
     }
 
     @Test
+    fun duplicateProviderRowsForSameMatchAreCountedOnce() {
+        val target = event("target", "2026-01-05T10:00:00Z", "Alpha", "Delta", "2", "0")
+        // Same instant expressed with another UTC offset and reversed players.
+        val duplicate = event("duplicate", "2026-01-05T12:00:00+02:00", "Delta", "Alpha", "0", "2")
+        val summary = TennisPredictionBacktest.evaluate(priorHistory() + target + duplicate)
+        assertEquals(7, summary.completedCandidates)
+        assertEquals(1, summary.evaluatedMatches)
+        assertEquals(6, summary.skippedMatches)
+        assertEquals(1, summary.correctPredictions)
+    }
+
+    @Test
     fun skipsMatchesWithoutEnoughPriorHistory() {
         val target = event("target", "2026-01-02T10:00:00Z", "Alpha", "Delta", "2", "0")
         val summary = TennisPredictionBacktest.evaluate(listOf(
