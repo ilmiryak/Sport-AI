@@ -321,7 +321,7 @@ function combinedBookmakerOdds(oddsByBookmaker) {
       };
     }
   }
-  if (!Object.keys(markets).length) return null;
+  if (!Object.keys(oddsByBookmaker || {}).some((key) => SUPPORTED_BOOKMAKERS.includes(key))) return null;
   return {
     isBettingActive: activeBookmakers.length > 0,
     bookmakers: Object.keys(oddsByBookmaker || {}).filter((key) => SUPPORTED_BOOKMAKERS.includes(key)),
