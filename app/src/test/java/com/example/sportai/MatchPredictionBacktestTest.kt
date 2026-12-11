@@ -58,6 +58,19 @@ class MatchPredictionBacktestTest {
     }
 
     @Test
+    fun duplicateProviderRowsAreCountedOnceInBacktest() {
+        val target = event("target", "2026-12-10T18:00:00Z", "Home", "Away", "2", "1")
+        val duplicate = event(
+            "duplicate-target", "2026-12-10T20:00:00+02:00",
+            "Away", "Home", "1", "2"
+        )
+        val summary = MatchPredictionBacktest.evaluate(history() + target + duplicate, "Футбол")
+        assertEquals(13, summary.completedCandidates)
+        assertEquals(1, summary.evaluatedMatches)
+        assertEquals(12, summary.skippedMatches)
+    }
+
+    @Test
     fun doesNotEvaluateWhenEitherTeamHasInsufficientHistory() {
         val target = event("target", "2026-12-10T18:00:00Z", "Home", "Away", "2", "1")
         val summary = MatchPredictionBacktest.evaluate(history().take(8) + target, "Футбол")
