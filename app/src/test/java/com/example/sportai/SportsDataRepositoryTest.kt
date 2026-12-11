@@ -39,6 +39,28 @@ class SportsDataRepositoryTest {
         assertEquals(1, fallback.loadCount)
     }
 
+    @Test fun sortsEventsByActualInstantAcrossDifferentOffsets() = runBlocking {
+        // 12:00 at +05:00 is 07:00 UTC and must precede 08:00 UTC,
+        // even though its local timestamp string sorts after the UTC string.
+        val laterInstant = event("utc-08", "2026-12-11T08:00:00Z")
+        val earlierInstant = event("offset-12", "2026-12-11T12:00:00+05:00")
+        val source = FakeSource("Provider", FeedResult(listOf(laterInstant, earlierInstant), "Provider", "12:00"))
+
+        val result = SportsDataRepository(listOf(source)).load("Футбол")
+
+        assertEquals(listOf("offset-12", "utc-08"), result.events.map { it.id })
+    }
+
+    @Test fun sortsUnknownEventTimesAfterValidInstants() = runBlocking {
+        val unknown = event("unknown", "not-a-date")
+        val known = event("known", "2026-12-11T08:00:00Z")
+        val source = FakeSource("Provider", FeedResult(listOf(unknown, known), "Provider", "12:00"))
+
+        val result = SportsDataRepository(listOf(source)).load("Футбол")
+
+        assertEquals(listOf("known", "unknown"), result.events.map { it.id })
+    }
+
     @Test fun mergesProvidersAndRemovesDuplicateIds() = runBlocking {
         val a = FakeSource("Provider A", FeedResult(listOf(event("1", "2026-12-10"), event("2", "2026-12-12")), "Provider A", "10:00"))
         val b = FakeSource("Provider B", FeedResult(listOf(event("1", "2026-12-10"), event("3", "2026-12-11")), "Provider B", "10:01"))
