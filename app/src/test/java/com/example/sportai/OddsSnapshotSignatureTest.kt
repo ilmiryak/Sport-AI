@@ -98,6 +98,13 @@ class OddsSnapshotSignatureTest {
     }
 
     @Test
+    fun missingTimestampOnLatestSnapshotDoesNotEraseKnownProviderWatermark() {
+        val watermark = latestKnownOddsProviderTimestamp(2_000L, null, 1_500L)
+        assertEquals(2_000L, watermark)
+        assertTrue(isOddsSnapshotOlderThanLatest(1_999L, watermark))
+    }
+
+    @Test
     fun noUsablePricesProducesNoSignature() {
         val noPrices = BetBoomOdds(
             updatedAt = 1_000L,

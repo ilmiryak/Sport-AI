@@ -247,7 +247,18 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             }
         }
 
-        val latestProviderUpdatedAt = lastSnapshot?.third
+        // Preserve the maximum known provider timestamp across retained history.
+        // A payload without updatedAt must not erase the watermark for later checks.
+        val maximumProviderUpdatedAt = db.rawQuery(
+            "SELECT MAX(provider_updated_at) FROM odds_snapshots WHERE event_id = ?",
+            arrayOf(event.id)
+        ).use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+        }
+        val latestProviderUpdatedAt = latestKnownOddsProviderTimestamp(
+            lastSnapshot?.third,
+            maximumProviderUpdatedAt
+        )
         if (isOddsSnapshotOlderThanLatest(parsed.updatedAt, latestProviderUpdatedAt)) return
 
         if (lastSnapshot?.second == signature) {
@@ -287,8 +298,15 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                   ORDER BY captured_at DESC, id DESC
                   LIMIT 200
               )
+              AND id != COALESCE((
+                  SELECT id FROM odds_snapshots
+                  WHERE event_id = ?
+                    AND provider_updated_at IS NOT NULL
+                  ORDER BY provider_updated_at DESC, id DESC
+                  LIMIT 1
+              ), -1)
             """.trimIndent(),
-            arrayOf(event.id, event.id)
+            arrayOf(event.id, event.id, event.id)
         )
     }
 

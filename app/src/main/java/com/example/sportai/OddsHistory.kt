@@ -24,6 +24,10 @@ data class OddsSnapshot(
 internal fun isOddsSnapshotOlderThanLatest(incomingUpdatedAt: Long?, latestUpdatedAt: Long?): Boolean =
     incomingUpdatedAt != null && latestUpdatedAt != null && incomingUpdatedAt < latestUpdatedAt
 
+/** Keeps the newest known timestamp when a later provider payload omits one. */
+internal fun latestKnownOddsProviderTimestamp(vararg timestamps: Long?): Long? =
+    timestamps.filterNotNull().maxOrNull()
+
 /**
  * Builds a stable signature from prices and market availability only.
  * Provider timestamps are intentionally excluded so an unchanged line is
