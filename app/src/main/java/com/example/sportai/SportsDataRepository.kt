@@ -167,7 +167,3 @@ private fun normalizeEventTime(value: String): String {
     val normalized = value.trim()
     return eventStartTimeEpochMillis(normalized)?.toString() ?: normalized
 }
-
-    val normalized = value.trim()
-    return eventStartTimeEpochMillis(normalized)?.toString() ?: normalized
-}
