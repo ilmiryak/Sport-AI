@@ -92,6 +92,32 @@ class SportsDataRepositoryTest {
         assertEquals("6-4, 3-2", result.events.single().tennisGamesScore)
     }
 
+    @Test fun duplicateMatchKeepsNewerProviderOddsSnapshot() = runBlocking {
+        val firstOdds = """{"updatedAt":2000,"markets":{}}"""
+        val olderOdds = """{"updatedAt":1000,"markets":{}}"""
+        val firstEvent = event("provider-a", "2026-12-10T18:00:00Z").copy(betBoomOddsJson = firstOdds)
+        val secondEvent = event("provider-b", "2026-12-10T18:00:00Z").copy(betBoomOddsJson = olderOdds)
+        val first = FakeSource("Provider A", FeedResult(listOf(firstEvent), "Provider A", "10:00"))
+        val second = FakeSource("Provider B", FeedResult(listOf(secondEvent), "Provider B", "10:01"))
+
+        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+
+        assertEquals(firstOdds, result.events.single().betBoomOddsJson)
+    }
+
+    @Test fun duplicateMatchAcceptsNewerProviderOddsSnapshot() = runBlocking {
+        val olderOdds = """{"updatedAt":1000,"markets":{}}"""
+        val newerOdds = """{"updatedAt":3000,"markets":{}}"""
+        val firstEvent = event("provider-a", "2026-12-10T18:00:00Z").copy(betBoomOddsJson = olderOdds)
+        val secondEvent = event("provider-b", "2026-12-10T18:00:00Z").copy(betBoomOddsJson = newerOdds)
+        val first = FakeSource("Provider A", FeedResult(listOf(firstEvent), "Provider A", "10:00"))
+        val second = FakeSource("Provider B", FeedResult(listOf(secondEvent), "Provider B", "10:01"))
+
+        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+
+        assertEquals(newerOdds, result.events.single().betBoomOddsJson)
+    }
+
     @Test fun doesNotTransferSideSpecificOddsWhenProvidersReverseParticipants() = runBlocking {
         val espnEvent = event("espn-1", "2026-12-10T18:00:00Z")
         val reversedBackendEvent = espnEvent.copy(
