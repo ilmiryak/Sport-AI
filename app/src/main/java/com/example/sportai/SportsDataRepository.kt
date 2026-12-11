@@ -101,7 +101,7 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
                 )
             }
         }
-        val events = mergedEvents.values.sortedBy { it.startTime }
+        val events = mergedEvents.values.sortedBy { eventStartTimeEpochMillis(it.startTime) ?: Long.MAX_VALUE }
         val messages = results.mapNotNull { result ->
             result.message?.takeIf { it.isNotBlank() }?.let { "${result.source}: $it" }
         }.distinct()
@@ -122,20 +122,39 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
 private fun normalizeParticipant(value: String): String =
     value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 
-private fun normalizeEventTime(value: String): String {
+/**
+ * Parses provider event times into an absolute instant. Offset-bearing ISO-8601
+ * timestamps are compared by their actual instant, not by their displayed text.
+ * Unknown or malformed values are left for stable ordering at the end.
+ */
+internal fun eventStartTimeEpochMillis(value: String): Long? {
     val normalized = value.trim()
+    if (normalized.isEmpty()) return null
     val patterns = listOf(
         "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
         "yyyy-MM-dd'T'HH:mm:ssXXX",
         "yyyy-MM-dd'T'HH:mmXXX",
         "yyyy-MM-dd'T'HH:mm:ss.SSSXX",
         "yyyy-MM-dd'T'HH:mm:ssXX",
-        "yyyy-MM-dd'T'HH:mm:ssX"
+        "yyyy-MM-dd'T'HH:mmXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mmX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS",
+        "yyyy-MM-dd'T'HH:mm:ss",
+        "yyyy-MM-dd'T'HH:mm",
+        "yyyy-MM-dd"
     )
-    val epochMillis = patterns.firstNotNullOfOrNull { pattern ->
+    return patterns.firstNotNullOfOrNull { pattern ->
         val parser = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
         val position = ParsePosition(0)
-        parser.parse(normalized, position)?.takeIf { position.index == normalized.length }?.time
+        parser.parse(normalized, position)
+            ?.takeIf { position.index == normalized.length }
+            ?.time
     }
-    return epochMillis?.toString() ?: normalized
+}
+
+private fun normalizeEventTime(value: String): String {
+    val normalized = value.trim()
+    return eventStartTimeEpochMillis(normalized)?.toString() ?: normalized
 }
