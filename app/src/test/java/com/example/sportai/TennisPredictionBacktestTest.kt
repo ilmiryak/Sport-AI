@@ -8,7 +8,7 @@ import org.junit.Test
 class TennisPredictionBacktestTest {
     private fun event(
         id: String, date: String, home: String, away: String,
-        homeScore: String?, awayScore: String?, status: String = "FT"
+        homeScore: String?, awayScore: String?, status: String = "completed"
     ) = SportEvent(
         id = id,
         sport = "Теннис",
