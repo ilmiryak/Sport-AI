@@ -298,8 +298,15 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                   ORDER BY captured_at DESC, id DESC
                   LIMIT 200
               )
+              AND id != COALESCE((
+                  SELECT id FROM odds_snapshots
+                  WHERE event_id = ?
+                    AND provider_updated_at IS NOT NULL
+                  ORDER BY provider_updated_at DESC, id DESC
+                  LIMIT 1
+              ), -1)
             """.trimIndent(),
-            arrayOf(event.id, event.id)
+            arrayOf(event.id, event.id, event.id)
         )
     }
 
