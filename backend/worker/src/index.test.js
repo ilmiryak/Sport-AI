@@ -235,6 +235,32 @@ test("BetBoom normalizer reads only matches with bookmaker odds", () => {
   assert.equal(match.betBoomOdds.isBettingActive, true);
 });
 
+test("bookmaker odds normalization keeps all supported bookmakers and labels their markets", () => {
+  const normalized = normalizeBetBoomMatches({ matches: [{
+    id: 503,
+    startTimestamp: Date.parse("2026-12-10T18:00:00Z"),
+    homeTeam: { name: "Arsenal" },
+    awayTeam: { name: "Leeds" },
+    oddsBk: {
+      melbet: { isBettingActive: true, markets: { result: { name: { ru: "Исход" }, stakes: {} } } },
+      pari: { isBettingActive: true, markets: { result: { name: { ru: "Исход" }, stakes: {} } } },
+      marathon: { isBettingActive: false, markets: { total: { name: { ru: "Тотал" }, stakes: {} } } },
+      betboom: { isBettingActive: true, markets: { result: { name: { ru: "Исход" }, stakes: {} } } },
+      pinnacle: { isBettingActive: true, markets: { result: { name: { ru: "Исход" }, stakes: {} } } },
+    },
+  }] });
+  assert.deepEqual(Object.keys(normalized[0].oddsByBookmaker), [
+    "melbet", "pari", "marathon", "betboom", "pinnacle",
+  ]);
+  const [event] = mergeBetBoomOdds([{
+    id: "multi", homeName: "Arsenal", awayName: "Leeds", startTime: "2026-12-10T18:00:00Z",
+  }], normalized);
+  assert.equal(event.betBoomOdds.bookmakers.length, 5);
+  assert.equal(event.betBoomOdds.markets["melbet:result"].name.ru, "Melbet · Исход");
+  assert.equal(event.betBoomOdds.markets["pinnacle:result"].name.ru, "Pinnacle · Исход");
+  assert.equal(event.betBoomOdds.isBettingActive, true);
+});
+
 test("BetBoom normalizer rejects malformed provider payloads", () => {
   assert.throws(
     () => normalizeBetBoomMatches({ error: "temporary provider error" }),

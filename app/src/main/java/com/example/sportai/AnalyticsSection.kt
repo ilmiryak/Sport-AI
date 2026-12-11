@@ -87,9 +87,9 @@ fun LazyListScope.AnalyticsSection(
     }
 
     if (showOdds) {
-        item { AnalyticsSectionTitle("КОЭФФИЦИЕНТЫ BETBOOM", oddsEvents.size) }
+        item { AnalyticsSectionTitle("КОЭФФИЦИЕНТЫ БУКМЕКЕРОВ", oddsEvents.size) }
         if (oddsEvents.isEmpty()) {
-            item { AnalyticsEmptyState("Для этих матчей линия BetBoom не найдена. Это не означает, что у других букмекеров коэффициентов нет.") }
+            item { AnalyticsEmptyState("Для этих матчей коэффициенты не найдены у подключённых букмекеров.") }
         } else {
             items(oddsEvents, key = { "betboom-${it.id}" }) { event ->
                 BetBoomOddsBlock(event, compact = true)
