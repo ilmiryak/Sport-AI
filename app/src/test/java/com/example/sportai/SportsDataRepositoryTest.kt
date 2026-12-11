@@ -61,6 +61,16 @@ class SportsDataRepositoryTest {
         assertEquals(listOf("known", "unknown"), result.events.map { it.id })
     }
 
+    @Test fun sortsLocalHistoryByActualInstantAndKeepsUnknownTimesLast() {
+        val utc = event("utc", "2026-12-11T08:00:00Z")
+        val offset = event("offset", "2026-12-11T12:00:00+05:00")
+        val unknown = event("unknown", "not-a-date")
+
+        val result = sortEventsByStartTime(listOf(utc, unknown, offset), descending = true)
+
+        assertEquals(listOf("utc", "offset", "unknown"), result.map { it.id })
+    }
+
     @Test fun mergesProvidersAndRemovesDuplicateIds() = runBlocking {
         val a = FakeSource("Provider A", FeedResult(listOf(event("1", "2026-12-10"), event("2", "2026-12-12")), "Provider A", "10:00"))
         val b = FakeSource("Provider B", FeedResult(listOf(event("1", "2026-12-10"), event("3", "2026-12-11")), "Provider B", "10:01"))
