@@ -381,41 +381,71 @@ fun SportMasterApp() {
                         Text("Начало: ${EventDateFormatter.format(event.startTime)}", color = Muted)
                         Text("Источник: ${event.source}", color = Muted)
                         Divider(color = Muted.copy(alpha = 0.25f))
-                        val eventAssessment = remember(event.id, feed?.events) {
-                            MatchPredictionCalculator.predict(event, feed?.events.orEmpty())
-                        }
                         Text("АНАЛИТИКА", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        val estimate = eventAssessment.prediction
-                        if (estimate == null) {
-                            Text(
-                                if (event.sport == "Теннис") "Для тенниса пока собирается отдельная модель. Доступна статистика сохранённых матчей."
-                                else "Недостаточно сохранённой истории: нужно минимум 5 более ранних завершённых матчей для каждой команды. Сейчас: ${eventAssessment.homeSampleSize} и ${eventAssessment.awaySampleSize}.",
-                                color = Muted,
-                                fontSize = 12.sp
-                            )
+                        if (event.sport == "Теннис") {
+                            val tennisAssessment = remember(event.id, feed?.events) {
+                                TennisPredictionCalculator.predict(event, feed?.events.orEmpty())
+                            }
+                            val tennisEstimate = tennisAssessment.prediction
+                            if (tennisEstimate == null) {
+                                Text(
+                                    "Недостаточно истории: нужно минимум 3 более ранних завершённых матча для каждого игрока. Сейчас: ${tennisAssessment.homeSampleSize} и ${tennisAssessment.awaySampleSize}.",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                Text(
+                                    "Вероятность по Elo: ${tennisEstimate.homeWinPercent.toInt()}% · ${tennisEstimate.awayWinPercent.toInt()}%",
+                                    color = Accent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Рейтинг: ${event.homeName} ${tennisEstimate.homeRating.toInt()} · ${event.awayName} ${tennisEstimate.awayRating.toInt()}",
+                                    color = Color.White,
+                                    fontSize = 11.sp
+                                )
+                                Text(
+                                    "Выборка: ${tennisEstimate.homeSampleSize} / ${tennisEstimate.awaySampleSize}. Без поправок на покрытие, турнир и состав; оценка экспериментальная.",
+                                    color = Muted,
+                                    fontSize = 10.sp
+                                )
+                            }
                         } else {
-                            Text(
-                                "Ожидаемый счёт: " + String.format(java.util.Locale.US, "%.2f : %.2f", estimate.expectedHomeGoals, estimate.expectedAwayGoals),
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                if (estimate.isHockey) "Победа хозяев: ${estimate.homeWinPercent.toInt()}% · Победа гостей: ${estimate.awayWinPercent.toInt()}%"
-                                else "П1: ${estimate.homeWinPercent.toInt()}% · X: ${estimate.drawPercent.toInt()}% · П2: ${estimate.awayWinPercent.toInt()}%",
-                                color = Accent,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                "Тотал ${estimate.totalLine}: ${estimate.overPercent.toInt()}% · Фора хозяев −1.5: ${estimate.homeMinusOnePointFivePercent.toInt()}%",
-                                color = Muted,
-                                fontSize = 11.sp
-                            )
-                            Text(
-                                "Выборка: ${eventAssessment.homeSampleSize} / ${eventAssessment.awaySampleSize}. Экспериментальная оценка, не откалибрована.",
-                                color = Muted,
-                                fontSize = 10.sp
-                            )
+                            val eventAssessment = remember(event.id, feed?.events) {
+                                MatchPredictionCalculator.predict(event, feed?.events.orEmpty())
+                            }
+                            val estimate = eventAssessment.prediction
+                            if (estimate == null) {
+                                Text(
+                                    "Недостаточно сохранённой истории: нужно минимум 5 более ранних завершённых матчей для каждой команды. Сейчас: ${eventAssessment.homeSampleSize} и ${eventAssessment.awaySampleSize}.",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                Text(
+                                    "Ожидаемый счёт: " + String.format(java.util.Locale.US, "%.2f : %.2f", estimate.expectedHomeGoals, estimate.expectedAwayGoals),
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (estimate.isHockey) "Победа хозяев: ${estimate.homeWinPercent.toInt()}% · Победа гостей: ${estimate.awayWinPercent.toInt()}%"
+                                    else "П1: ${estimate.homeWinPercent.toInt()}% · X: ${estimate.drawPercent.toInt()}% · П2: ${estimate.awayWinPercent.toInt()}%",
+                                    color = Accent,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    "Тотал ${estimate.totalLine}: ${estimate.overPercent.toInt()}% · Фора хозяев −1.5: ${estimate.homeMinusOnePointFivePercent.toInt()}%",
+                                    color = Muted,
+                                    fontSize = 11.sp
+                                )
+                                Text(
+                                    "Выборка: ${eventAssessment.homeSampleSize} / ${eventAssessment.awaySampleSize}. Экспериментальная оценка, не откалибрована.",
+                                    color = Muted,
+                                    fontSize = 10.sp
+                                )
+                            }
                         }
                         Divider(color = Muted.copy(alpha = 0.25f))
                         if (showOdds) BetBoomOddsBlock(event, compact = false)
