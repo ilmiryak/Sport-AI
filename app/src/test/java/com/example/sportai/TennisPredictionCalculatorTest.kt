@@ -36,7 +36,8 @@ class TennisPredictionCalculatorTest {
         repeat(3) { index ->
             val day = (index + 1).toString().padStart(2, '0')
             history += event("a$index", "2026-01-${day}T10:00:00Z", "Alpha", "Rival $index", "2", "0")
-            history += event("d$index", "2026-01-${day}T11:00:00Z", "Opponent $index", "Delta", "0", "2")
+            // Delta loses each prior match, so Alpha should have the higher rating.
+            history += event("d$index", "2026-01-${day}T11:00:00Z", "Opponent $index", "Delta", "2", "0")
         }
         val target = event("target", "2026-01-05T10:00:00Z", "Alpha", "Delta", null, null, "scheduled")
         val prediction = TennisPredictionCalculator.predict(target, history).prediction!!
