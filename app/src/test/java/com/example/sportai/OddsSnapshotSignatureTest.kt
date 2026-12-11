@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OddsSnapshotSignatureTest {
@@ -50,6 +52,49 @@ class OddsSnapshotSignatureTest {
             oddsSnapshotSignature(odds(suspended = false)),
             oddsSnapshotSignature(odds(suspended = true))
         )
+    }
+
+    @Test
+    fun selectionAndLineOrderDoNotChangeTheSignature() {
+        val first = odds().copy(
+            markets = listOf(
+                odds().markets.single().copy(
+                    selections = listOf(
+                        BetBoomOddsSelection(
+                            "Тотал",
+                            null,
+                            listOf(BetBoomOddsLine(2.5, 1.9), BetBoomOddsLine(1.5, 1.7))
+                        ),
+                        BetBoomOddsSelection("П1", 1.8, emptyList())
+                    )
+                )
+            )
+        )
+        val reordered = first.copy(
+            markets = listOf(
+                first.markets.single().copy(
+                    selections = first.markets.single().selections.reversed().map { selection ->
+                        selection.copy(lines = selection.lines.reversed())
+                    }
+                )
+            )
+        )
+
+        assertEquals(oddsSnapshotSignature(first), oddsSnapshotSignature(reordered))
+    }
+
+    @Test
+    fun olderProviderSnapshotIsRejectedWhenBothTimestampsAreKnown() {
+        assertTrue(isOddsSnapshotOlderThanLatest(1_999L, 2_000L))
+        assertFalse(isOddsSnapshotOlderThanLatest(2_000L, 2_000L))
+        assertFalse(isOddsSnapshotOlderThanLatest(2_001L, 2_000L))
+    }
+
+    @Test
+    fun missingProviderTimestampKeepsCompatibilityWithExistingFeeds() {
+        assertFalse(isOddsSnapshotOlderThanLatest(null, 2_000L))
+        assertFalse(isOddsSnapshotOlderThanLatest(1_000L, null))
+        assertFalse(isOddsSnapshotOlderThanLatest(null, null))
     }
 
     @Test
