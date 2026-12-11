@@ -127,6 +127,29 @@ fun parseBetBoomOdds(raw: String?): BetBoomOdds? = runCatching {
     )
 }.getOrNull()
 
+
+/**
+ * Chooses the newest valid BetBoom odds payload. A payload without a provider
+ * timestamp must not replace a saved payload whose timestamp is known.
+ */
+internal fun preferLatestBetBoomOdds(existingRaw: String?, incomingRaw: String?): String? {
+    val existing = existingRaw?.takeIf { it.isNotBlank() }
+    val incoming = incomingRaw?.takeIf { it.isNotBlank() } ?: return existing
+    if (existing == null) return incoming
+
+    val existingOdds = parseBetBoomOdds(existing)
+    val incomingOdds = parseBetBoomOdds(incoming)
+    if (incomingOdds == null) return existing
+    if (existingOdds == null) return incoming
+
+    val existingTimestamp = existingOdds.updatedAt
+    val incomingTimestamp = incomingOdds.updatedAt
+    return if (
+        existingTimestamp != null &&
+        (incomingTimestamp == null || incomingTimestamp < existingTimestamp)
+    ) existing else incoming
+}
+
 interface SportsDataSource {
     val sourceName: String
     /** Primary sources should be used immediately when they already have usable upcoming events. */
@@ -473,7 +496,7 @@ internal fun mergePersistedEvent(existing: SportEvent?, incoming: SportEvent): S
             else incoming.awayScore?.takeIf { it.isNotBlank() } ?: existing.awayScore,
         source = incoming.source.takeIf { it.isNotBlank() } ?: existing.source,
         betBoomOddsJson = if (incomingRegressesCompletedResult) existing.betBoomOddsJson
-            else incoming.betBoomOddsJson?.takeIf { it.isNotBlank() } ?: existing.betBoomOddsJson,
+            else preferLatestBetBoomOdds(existing.betBoomOddsJson, incoming.betBoomOddsJson),
         tennisGamesScore = if (incomingRegressesCompletedResult) existing.tennisGamesScore
             else incoming.tennisGamesScore?.takeIf { it.isNotBlank() } ?: existing.tennisGamesScore
     )
