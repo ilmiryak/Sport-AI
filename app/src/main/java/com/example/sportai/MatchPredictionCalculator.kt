@@ -2,6 +2,7 @@ package com.example.sportai
 
 import java.time.Instant
 import kotlin.math.exp
+import kotlin.math.pow
 
 data class MatchPrediction(
     val expectedHomeGoals: Double,
@@ -121,6 +122,15 @@ object MatchPredictionCalculator {
             .filter { it.sport.equals(sport, ignoreCase = true) }
             .filter { MatchStatus.isCompleted(it) && !MatchStatus.isUnavailable(it) }
             .filter { it.homeScore?.toIntOrNull() != null && it.awayScore?.toIntOrNull() != null }
+            .filter { it.homeName.isNotBlank() && it.awayName.isNotBlank() }
+            .filter { runCatching { Instant.parse(it.startTime) }.isSuccess }
+            // Multiple feeds can store the same fixture. It must contribute
+            // only once to a team's sample, even with reversed sides or offset.
+            .distinctBy { event ->
+                val time = Instant.parse(event.startTime)
+                val players = listOf(event.homeName.trim().lowercase(), event.awayName.trim().lowercase()).sorted()
+                "$time|${players[0]}|${players[1]}"
+            }
             .mapNotNull { event ->
                 val time = runCatching { Instant.parse(event.startTime) }.getOrNull() ?: return@mapNotNull null
                 if (!time.isBefore(kickoff)) return@mapNotNull null
