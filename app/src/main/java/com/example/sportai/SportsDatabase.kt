@@ -226,19 +226,47 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         val rawOdds = event.betBoomOddsJson?.takeIf { it.isNotBlank() } ?: return
         val parsed = parseBetBoomOdds(rawOdds) ?: return
         val signature = oddsSnapshotSignature(parsed) ?: return
-        val lastSignature = db.query(
+        val lastSnapshot = db.query(
             "odds_snapshots",
-            arrayOf("signature"),
+            arrayOf("id", "signature", "provider_updated_at"),
             "event_id = ?",
             arrayOf(event.id),
             null,
             null,
-            "captured_at DESC",
+            "captured_at DESC, id DESC",
             "1"
         ).use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
+            if (!cursor.moveToFirst()) {
+                null
+            } else {
+                Triple(
+                    cursor.getLong(0),
+                    cursor.getString(1),
+                    if (cursor.isNull(2)) null else cursor.getLong(2)
+                )
+            }
         }
-        if (lastSignature == signature) return
+
+        val latestProviderUpdatedAt = lastSnapshot?.third
+        if (isOddsSnapshotOlderThanLatest(parsed.updatedAt, latestProviderUpdatedAt)) return
+
+        if (lastSnapshot?.second == signature) {
+            val incomingUpdatedAt = parsed.updatedAt
+            if (incomingUpdatedAt != null &&
+                (latestProviderUpdatedAt == null || incomingUpdatedAt > latestProviderUpdatedAt)
+            ) {
+                val timestampValues = ContentValues().apply {
+                    put("provider_updated_at", incomingUpdatedAt)
+                }
+                db.update(
+                    "odds_snapshots",
+                    timestampValues,
+                    "id = ?",
+                    arrayOf(lastSnapshot.first.toString())
+                )
+            }
+            return
+        }
 
         val values = ContentValues().apply {
             put("event_id", event.id)
@@ -256,7 +284,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
               AND id NOT IN (
                   SELECT id FROM odds_snapshots
                   WHERE event_id = ?
-                  ORDER BY captured_at DESC
+                  ORDER BY captured_at DESC, id DESC
                   LIMIT 200
               )
             """.trimIndent(),
@@ -273,7 +301,7 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             arrayOf(eventId),
             null,
             null,
-            "captured_at DESC",
+            "captured_at DESC, id DESC",
             limit.coerceIn(1, 200).toString()
         ).use { cursor ->
             while (cursor.moveToNext()) {
