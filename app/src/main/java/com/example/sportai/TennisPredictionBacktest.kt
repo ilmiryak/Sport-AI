@@ -9,7 +9,9 @@ data class TennisBacktestSummary(
     val correctPredictions: Int,
     val accuracyPercent: Double?,
     /** Mean binary Brier score for the predicted home-player win probability; lower is better. */
-    val brierScore: Double?
+    val brierScore: Double?,
+    /** Mean binary Brier score for a naive 50/50 probability baseline. */
+    val baselineBrierScore: Double?
 )
 
 /**
@@ -34,6 +36,7 @@ object TennisPredictionBacktest {
         var evaluated = 0
         var correct = 0
         var brierTotal = 0.0
+        var baselineBrierTotal = 0.0
 
         candidates.forEach { target ->
             val prediction = TennisPredictionCalculator.predict(target, events).prediction ?: return@forEach
@@ -45,6 +48,8 @@ object TennisPredictionBacktest {
             val actual = if (actualHomeWin) 1.0 else 0.0
             val error = probability - actual
             brierTotal += error * error
+            val baselineError = 0.5 - actual
+            baselineBrierTotal += baselineError * baselineError
             evaluated++
         }
 
@@ -54,7 +59,8 @@ object TennisPredictionBacktest {
             skippedMatches = candidates.size - evaluated,
             correctPredictions = correct,
             accuracyPercent = if (evaluated > 0) correct.toDouble() / evaluated * 100.0 else null,
-            brierScore = if (evaluated > 0) brierTotal / evaluated else null
+            brierScore = if (evaluated > 0) brierTotal / evaluated else null,
+            baselineBrierScore = if (evaluated > 0) baselineBrierTotal / evaluated else null
         )
     }
 }

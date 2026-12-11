@@ -355,9 +355,14 @@ private fun TennisBacktestCard(summary: TennisBacktestSummary) {
                     fontSize = 13.sp
                 )
                 Text(
-                    "Brier: ${String.format(java.util.Locale.US, "%.3f", summary.brierScore)} · ниже — лучше",
+                    "Brier Elo: ${String.format(java.util.Locale.US, "%.3f", summary.brierScore)} · база 50/50: ${String.format(java.util.Locale.US, "%.3f", summary.baselineBrierScore)}",
                     color = Color(0xFF9AA6B2),
                     fontSize = 11.sp
+                )
+                Text(
+                    if (summary.brierScore!! < summary.baselineBrierScore!!) "На этой выборке Elo лучше базового уровня 50/50." else "На этой выборке Elo не превзошла базовый уровень 50/50.",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 10.sp
                 )
             }
             Text(
