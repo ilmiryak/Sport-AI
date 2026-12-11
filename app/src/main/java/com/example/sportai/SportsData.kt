@@ -195,7 +195,7 @@ class EspnScoreboardProvider : SportsDataSource {
         }
 
         val events = results.flatMap { it.events }.distinctBy { it.id }
-            .sortedBy { it.startTime }
+            .sortedBy { eventStartTimeEpochMillis(it.startTime) ?: Long.MAX_VALUE }
         val errors = results.mapNotNull { it.message }.distinct()
         val message = when {
             errors.isNotEmpty() -> "ESPN Scoreboard: ${errors.joinToString("; ")}"
