@@ -118,6 +118,49 @@ class SportsDataRepositoryTest {
         assertEquals(newerOdds, result.events.single().betBoomOddsJson)
     }
 
+    @Test fun fillsBlankScoresFromAnotherProvider() = runBlocking {
+        val incomplete = event("espn-1", "2026-12-10T18:00:00Z").copy(
+            homeScore = "",
+            awayScore = "",
+            tennisGamesScore = ""
+        )
+        val complete = event("backend-2", "2026-12-10T18:00:00Z").copy(
+            homeScore = "2",
+            awayScore = "1",
+            tennisGamesScore = "6-4, 3-6, 6-2"
+        )
+        val first = FakeSource("ESPN", FeedResult(listOf(incomplete), "ESPN", "10:00"))
+        val second = FakeSource("Backend", FeedResult(listOf(complete), "Backend", "10:01"))
+
+        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+
+        assertEquals(1, result.events.size)
+        assertEquals("2", result.events.single().homeScore)
+        assertEquals("1", result.events.single().awayScore)
+        assertEquals("6-4, 3-6, 6-2", result.events.single().tennisGamesScore)
+    }
+
+    @Test fun preservesExistingNonblankScoresWhenIncomingProviderIsBlank() = runBlocking {
+        val complete = event("espn-1", "2026-12-10T18:00:00Z").copy(
+            homeScore = "3",
+            awayScore = "0",
+            tennisGamesScore = "6-2, 6-4"
+        )
+        val incomplete = event("backend-2", "2026-12-10T18:00:00Z").copy(
+            homeScore = "",
+            awayScore = "",
+            tennisGamesScore = ""
+        )
+        val first = FakeSource("ESPN", FeedResult(listOf(complete), "ESPN", "10:00"))
+        val second = FakeSource("Backend", FeedResult(listOf(incomplete), "Backend", "10:01"))
+
+        val result = SportsDataRepository(listOf(first, second)).load("Футбол")
+
+        assertEquals("3", result.events.single().homeScore)
+        assertEquals("0", result.events.single().awayScore)
+        assertEquals("6-2, 6-4", result.events.single().tennisGamesScore)
+    }
+
     @Test fun doesNotTransferSideSpecificOddsWhenProvidersReverseParticipants() = runBlocking {
         val espnEvent = event("espn-1", "2026-12-10T18:00:00Z")
         val reversedBackendEvent = espnEvent.copy(
