@@ -43,6 +43,8 @@ class TennisPredictionBacktestTest {
         assertEquals(1, summary.correctPredictions)
         assertEquals(100.0, summary.accuracyPercent!!, 0.000001)
         assertTrue(summary.brierScore!! in 0.0..1.0)
+        assertEquals(0.25, summary.baselineBrierScore!!, 0.000001)
+        assertTrue(summary.brierScore!! < summary.baselineBrierScore!!)
     }
 
     @Test
@@ -57,6 +59,7 @@ class TennisPredictionBacktestTest {
         assertEquals(2, summary.skippedMatches)
         assertNull(summary.accuracyPercent)
         assertNull(summary.brierScore)
+        assertNull(summary.baselineBrierScore)
     }
 
     @Test
