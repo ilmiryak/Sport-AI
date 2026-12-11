@@ -79,13 +79,28 @@ internal fun backendHttpErrorDetail(payload: String): String? {
 }
 
 private fun parseOddsTimestamp(value: String): Long? {
-    val patterns = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")
+    val normalized = value.trim()
+    if (normalized.isEmpty()) return null
+    // Accept ISO-8601 UTC and explicit offsets, including the colon form (+05:30).
+    // ParsePosition prevents SimpleDateFormat from silently accepting trailing garbage.
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXX",
+        "yyyy-MM-dd'T'HH:mm:ssXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX"
+    )
     return patterns.firstNotNullOfOrNull { pattern ->
         runCatching {
-            SimpleDateFormat(pattern, Locale.US).apply {
+            val parser = SimpleDateFormat(pattern, Locale.US).apply {
                 isLenient = false
                 timeZone = TimeZone.getTimeZone("UTC")
-            }.parse(value)?.time
+            }
+            val position = java.text.ParsePosition(0)
+            parser.parse(normalized, position)
+                ?.takeIf { position.index == normalized.length }
+                ?.time
         }.getOrNull()
     }
 }
