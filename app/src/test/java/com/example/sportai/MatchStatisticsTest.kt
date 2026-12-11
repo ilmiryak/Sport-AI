@@ -48,6 +48,21 @@ class MatchStatisticsTest {
     }
 
     @Test
+    fun usesActualInstantWhenSelectingMostRecentMatchesAcrossOffsets() {
+        val events = listOf(
+            event("utc-08", "2026-12-11T08:00:00Z", "Final", "Alpha", "Beta", "0", "1"),
+            event("offset-12", "2026-12-11T12:00:00+05:00", "Final", "Alpha", "Gamma", "2", "0")
+        )
+
+        val result = MatchStatistics.summarize("Alpha", events, limit = 1)
+
+        // 12:00 +05:00 is 07:00 UTC, so it is older than 08:00 UTC.
+        assertEquals(1, result.matches)
+        assertEquals(1, result.losses)
+        assertEquals(0, result.wins)
+    }
+
+    @Test
     fun doesNotCountLiveOrMisleadingStatusesAsCompleted() {
         val events = listOf(
             event("1", "2026-01-01", "In Progress", "Alpha", "Beta", "1", "0"),

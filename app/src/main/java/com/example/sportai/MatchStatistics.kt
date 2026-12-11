@@ -31,7 +31,7 @@ object MatchStatistics {
                 !it.sport.equals("Теннис", ignoreCase = true) ||
                     it.homeScore!!.toInt() != it.awayScore!!.toInt()
             }
-            .sortedByDescending { it.startTime }
+            .sortedByDescending { eventStartTimeEpochMillis(it.startTime) ?: Long.MIN_VALUE }
             .take(limit)
             .toList()
 

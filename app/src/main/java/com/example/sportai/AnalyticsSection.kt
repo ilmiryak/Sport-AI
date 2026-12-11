@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.Instant
 
 fun LazyListScope.AnalyticsSection(
     events: List<SportEvent>,
@@ -37,8 +36,8 @@ fun LazyListScope.AnalyticsSection(
     val predictionEvents = sportEvents.filter { event ->
         !MatchStatus.isCompleted(event) &&
             !MatchStatus.isUnavailable(event) &&
-            runCatching { Instant.parse(event.startTime).isAfter(Instant.now()) }.getOrDefault(false)
-    }.sortedBy { it.startTime }.take(20)
+            (eventStartTimeEpochMillis(event.startTime)?.let { it > System.currentTimeMillis() } == true)
+    }.sortedBy { eventStartTimeEpochMillis(it.startTime) ?: Long.MAX_VALUE }.take(20)
 
     item {
         Text("Вид спорта", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)

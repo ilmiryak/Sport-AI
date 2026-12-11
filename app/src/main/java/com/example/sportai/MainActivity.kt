@@ -94,7 +94,8 @@ fun SportMasterApp() {
     val sports = listOf("Футбол", "Теннис", "Хоккей")
     val allEvents = feed?.events.orEmpty()
     val upcomingEvents = allEvents.filterNot { MatchStatus.isCompleted(it) || MatchStatus.isUnavailable(it) || MatchStatus.isStaleInProgress(it) }
-    val completedEvents = allEvents.filter { MatchStatus.isCompleted(it) }.sortedByDescending { it.startTime }
+    val completedEvents = allEvents.filter { MatchStatus.isCompleted(it) }
+        .sortedByDescending { eventStartTimeEpochMillis(it.startTime) ?: Long.MIN_VALUE }
     val visibleUpcomingEvents = upcomingEvents.filter { event ->
         val live = event.status.contains("live", true) || event.status.contains("in progress", true) ||
             event.status.contains("в эфире", true) || event.status.contains("идёт", true) ||
