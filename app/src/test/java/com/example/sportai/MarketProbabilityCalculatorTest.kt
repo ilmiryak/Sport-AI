@@ -3,6 +3,7 @@ package com.example.sportai
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class MarketProbabilityCalculatorTest {
@@ -110,5 +111,49 @@ class MarketProbabilityCalculatorTest {
         val result = MarketProbabilityCalculator.calculate(market)
         assertTrue(result.selections.isEmpty())
         assertTrue(result.lines.isEmpty())
+    }
+
+    @Test
+    fun rejectsDecimalOddsAtOrBelowOne() {
+        val market = BetBoomOddsMarket(
+            key = "result",
+            label = "Invalid decimal prices",
+            status = "open",
+            suspended = false,
+            selections = listOf(
+                BetBoomOddsSelection("П1", 1.0, emptyList()),
+                BetBoomOddsSelection("П2", 0.5, emptyList())
+            )
+        )
+        val result = MarketProbabilityCalculator.calculate(market)
+        assertTrue(result.selections.isEmpty())
+        assertNull(result.overroundPercent)
+    }
+
+    @Test
+    fun parserRejectsInvalidDecimalOddsForSelectionsAndLines() {
+        val raw = """
+            {
+              "updatedAt": 1000,
+              "isBettingActive": true,
+              "markets": {
+                "total": {
+                  "name": {"ru": "Тотал"},
+                  "stakeKeys": ["over"],
+                  "stakes": {
+                    "over": {
+                      "name": {"ru": "Больше"},
+                      "factor": 0.5,
+                      "lines": [{"argument": 2.5, "factor": 0.8}]
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val parsed = parseBetBoomOdds(raw)!!
+        val selection = parsed.markets.single().selections.single()
+        assertNull(selection.factor)
+        assertTrue(selection.lines.isEmpty())
     }
 }

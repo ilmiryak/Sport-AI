@@ -91,7 +91,7 @@ fun parseBetBoomOdds(raw: String?): BetBoomOdds? = runCatching {
             val label = stake.optJSONObject("name")?.optString("ru")
                 ?.takeIf { it.isNotBlank() } ?: stakeKey
             val factor = if (stake.has("factor") && !stake.isNull("factor")) {
-                stake.optDouble("factor").takeIf { it > 0.0 }
+                stake.optDouble("factor").takeIf { it.isFinite() && it > 1.0 }
             } else null
             val lines = mutableListOf<BetBoomOddsLine>()
             val lineArray = stake.optJSONArray("lines")
@@ -100,7 +100,7 @@ fun parseBetBoomOdds(raw: String?): BetBoomOdds? = runCatching {
                     val line = lineArray.optJSONObject(lineIndex) ?: continue
                     val lineFactor = line.optDouble("factor", -1.0)
                     val argument = line.optDouble("argument", Double.NaN)
-                    if (lineFactor > 0.0 && argument.isFinite()) {
+                    if (lineFactor.isFinite() && lineFactor > 1.0 && argument.isFinite()) {
                         lines += BetBoomOddsLine(argument, lineFactor)
                     }
                 }

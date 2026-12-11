@@ -29,15 +29,17 @@ data class MarketProbabilitySummary(
 )
 
 /**
- * Converts fresh bookmaker prices into normalized implied probabilities.
+ * Converts valid decimal bookmaker prices into normalized implied probabilities.
  *
- * These are market-implied estimates, not an independent SPORT MASTER AI prediction.
- * The normalization removes the proportional overround but does not guarantee accuracy.
+ * Decimal odds must be finite and greater than 1.0. These are market-implied
+ * estimates, not an independent SPORT MASTER AI prediction.
  */
 object MarketProbabilityCalculator {
+    private fun isValidDecimalOdds(factor: Double): Boolean = factor.isFinite() && factor > 1.0
+
     fun calculate(market: BetBoomOddsMarket): MarketProbabilitySummary {
         val validSelections = market.selections.filter { selection ->
-            selection.factor?.let { it.isFinite() && it > 0.0 } == true
+            selection.factor?.let(::isValidDecimalOdds) == true
         }
         val inverseOdds = validSelections.map { 1.0 / it.factor!! }
         val total = inverseOdds.sum()
@@ -70,8 +72,8 @@ object MarketProbabilityCalculator {
     private fun pairLines(market: BetBoomOddsMarket): List<LineProbability> {
         val first = market.selections[0]
         val second = market.selections[1]
-        val firstLines = first.lines.filter { it.factor.isFinite() && it.factor > 0.0 }
-        val secondLines = second.lines.filter { it.factor.isFinite() && it.factor > 0.0 }
+        val firstLines = first.lines.filter { isValidDecimalOdds(it.factor) && it.argument.isFinite() }
+        val secondLines = second.lines.filter { isValidDecimalOdds(it.factor) && it.argument.isFinite() }
         val isHandicap = market.key.startsWith("handicap", ignoreCase = true)
 
         return firstLines.mapNotNull { firstLine ->
