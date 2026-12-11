@@ -17,12 +17,15 @@ data class LineProbability(
     val firstProbabilityPercent: Double,
     val secondLabel: String,
     val secondFactor: Double,
-    val secondProbabilityPercent: Double
+    val secondProbabilityPercent: Double,
+    val overroundPercent: Double
 )
 
 data class MarketProbabilitySummary(
     val selections: List<SelectionProbability>,
-    val lines: List<LineProbability>
+    val lines: List<LineProbability>,
+    /** Proportional bookmaker overround, available only for a complete outcome set. */
+    val overroundPercent: Double?
 )
 
 /**
@@ -38,7 +41,9 @@ object MarketProbabilityCalculator {
         }
         val inverseOdds = validSelections.map { 1.0 / it.factor!! }
         val total = inverseOdds.sum()
-        val selections = if (validSelections.size >= 2 && validSelections.size == market.selections.size && total > 0.0 && total.isFinite()) {
+        val completeSelectionSet = validSelections.size >= 2 &&
+            validSelections.size == market.selections.size && total > 0.0 && total.isFinite()
+        val selections = if (completeSelectionSet) {
             validSelections.mapIndexed { index, selection ->
                 SelectionProbability(
                     label = selection.label,
@@ -55,7 +60,11 @@ object MarketProbabilityCalculator {
         } else {
             emptyList()
         }
-        return MarketProbabilitySummary(selections, lines)
+        return MarketProbabilitySummary(
+            selections = selections,
+            lines = lines,
+            overroundPercent = if (completeSelectionSet) (total - 1.0) * 100.0 else null
+        )
     }
 
     private fun pairLines(market: BetBoomOddsMarket): List<LineProbability> {
@@ -87,7 +96,8 @@ object MarketProbabilityCalculator {
                 firstProbabilityPercent = firstImplied / sum * 100.0,
                 secondLabel = second.label,
                 secondFactor = secondLine.factor,
-                secondProbabilityPercent = secondImplied / sum * 100.0
+                secondProbabilityPercent = secondImplied / sum * 100.0,
+                overroundPercent = (sum - 1.0) * 100.0
             )
         }.sortedBy { it.argument }
     }
