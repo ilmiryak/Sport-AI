@@ -108,6 +108,36 @@ class PersistedEventMergeTest {
     }
 
     @Test
+    fun olderOddsSnapshotCannotReplaceNewerSavedOdds() {
+        val savedOdds = """{"updatedAt":2000,"markets":{}}"""
+        val olderOdds = """{"updatedAt":1000,"markets":{}}"""
+
+        val merged = mergePersistedEvent(event("LIVE", odds = savedOdds), event("LIVE", odds = olderOdds))
+
+        assertEquals(savedOdds, merged.betBoomOddsJson)
+    }
+
+    @Test
+    fun newerOddsSnapshotReplacesOlderSavedOdds() {
+        val savedOdds = """{"updatedAt":1000,"markets":{}}"""
+        val newerOdds = """{"updatedAt":3000,"markets":{}}"""
+
+        val merged = mergePersistedEvent(event("LIVE", odds = savedOdds), event("LIVE", odds = newerOdds))
+
+        assertEquals(newerOdds, merged.betBoomOddsJson)
+    }
+
+    @Test
+    fun untimestampedOddsCannotEraseKnownSavedTimestamp() {
+        val savedOdds = """{"updatedAt":2000,"markets":{}}"""
+        val untimestampedOdds = """{"markets":{}}"""
+
+        val merged = mergePersistedEvent(event("LIVE", odds = savedOdds), event("LIVE", odds = untimestampedOdds))
+
+        assertEquals(savedOdds, merged.betBoomOddsJson)
+    }
+
+    @Test
     fun firstSnapshotIsStoredUnchanged() {
         val incoming = event("FT", "3", "2")
 
