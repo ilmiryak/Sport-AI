@@ -254,23 +254,38 @@ function normalizedTeamName(value) {
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+const SUPPORTED_BOOKMAKERS = ["melbet", "pari", "marathon", "betboom", "pinnacle"];
+const BOOKMAKER_LABELS = {
+  melbet: "Melbet",
+  pari: "PARI",
+  marathon: "Marathon",
+  betboom: "BetBoom",
+  pinnacle: "Pinnacle",
+};
+
 export function normalizeBetBoomMatches(payload) {
   if (!Array.isArray(payload?.matches)) {
     throw new Error("API-Sport.ru returned an unexpected response: matches is not an array");
   }
-  const matches = payload.matches;
-  return matches.map((match) => {
-    const betBoomOdds = match?.oddsBk?.betboom;
+  return payload.matches.map((match) => {
+    const oddsByBookmaker = Object.fromEntries(
+      SUPPORTED_BOOKMAKERS
+        .filter((bookmaker) => match?.oddsBk?.[bookmaker])
+        .map((bookmaker) => [bookmaker, match.oddsBk[bookmaker]])
+    );
     const startTimestamp = Number(match?.startTimestamp);
     const homeNames = teamNameVariants(match?.homeTeam);
     const awayNames = teamNameVariants(match?.awayTeam);
-    if (!betBoomOdds || !Number.isFinite(startTimestamp) || !homeNames.length || !awayNames.length) return null;
+    if (!Object.keys(oddsByBookmaker).length || !Number.isFinite(startTimestamp) ||
+        !homeNames.length || !awayNames.length) return null;
     return {
       id: text(match.id),
       startTimestamp,
       homeNames,
       awayNames,
-      betBoomOdds,
+      oddsByBookmaker,
+      // Backward-compatible field for existing tests and clients.
+      betBoomOdds: oddsByBookmaker.betboom,
     };
   }).filter((match) => match && match.id);
 }
@@ -286,6 +301,34 @@ function namesMatch(event, match) {
   return homeNames.includes(eventHome) && awayNames.includes(eventAway);
 }
 
+function combinedBookmakerOdds(oddsByBookmaker) {
+  const markets = {};
+  const activeBookmakers = [];
+  for (const bookmaker of SUPPORTED_BOOKMAKERS) {
+    const odds = oddsByBookmaker?.[bookmaker];
+    if (!odds || typeof odds.markets !== "object" || !odds.markets) continue;
+    if (odds.isBettingActive !== false) activeBookmakers.push(bookmaker);
+    for (const [marketKey, market] of Object.entries(odds.markets)) {
+      if (!market || typeof market !== "object") continue;
+      const name = market.name && typeof market.name === "object" ? market.name : {};
+      const label = name.ru || name.en || marketKey;
+      markets[`${bookmaker}:${marketKey}`] = {
+        ...market,
+        name: {
+          ...name,
+          ru: `${BOOKMAKER_LABELS[bookmaker]} · ${label}`,
+        },
+      };
+    }
+  }
+  if (!Object.keys(markets).length) return null;
+  return {
+    isBettingActive: activeBookmakers.length > 0,
+    bookmakers: Object.keys(oddsByBookmaker || {}).filter((key) => SUPPORTED_BOOKMAKERS.includes(key)),
+    markets,
+  };
+}
+
 export function mergeBetBoomOdds(events = [], oddsMatches = []) {
   return events.map((event) => {
     const eventTime = Date.parse(String(event.startTime ?? ""));
@@ -294,7 +337,10 @@ export function mergeBetBoomOdds(events = [], oddsMatches = []) {
       namesMatch(event, match) && Math.abs(match.startTimestamp - eventTime) <= 3 * 60 * 60 * 1000
     );
     if (candidates.length !== 1) return event;
-    return { ...event, betBoomOdds: candidates[0].betBoomOdds };
+    const oddsByBookmaker = candidates[0].oddsByBookmaker ||
+      (candidates[0].betBoomOdds ? { betboom: candidates[0].betBoomOdds } : {});
+    const combinedOdds = combinedBookmakerOdds(oddsByBookmaker);
+    return combinedOdds ? { ...event, betBoomOdds: combinedOdds } : event;
   });
 }
 
@@ -312,7 +358,7 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
         date_from: dateFrom,
         date_to: dateTo,
         with_bk_odds: "true",
-        bookmaker_ids: "betboom",
+        bookmaker_ids: SUPPORTED_BOOKMAKERS.join(","),
         view: "odds",
         exclude_amateur: "true",
         tz: "Europe/Moscow",
@@ -325,7 +371,7 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
       const matches = normalizeBetBoomMatches(payload);
       await env.SPORT_DATA.put(`odds:${sport}`, JSON.stringify({
         matches,
-        source: "API-Sport.ru · BetBoom",
+        source: "API-Sport.ru · несколько букмекеров",
         updatedAt: checkedAt,
         message: null,
       }), { expirationTtl: 2592000 });
@@ -721,7 +767,7 @@ export default {
           snapshot = {
             ...snapshot,
             events: mergeBetBoomOdds(snapshot.events, oddsSnapshot.matches),
-            oddsSource: oddsSnapshot.source || "API-Sport.ru · BetBoom",
+            oddsSource: oddsSnapshot.source || "API-Sport.ru · несколько букмекеров",
             oddsUpdatedAt: oddsSnapshot.updatedAt,
           };
         }
