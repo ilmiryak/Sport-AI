@@ -2,11 +2,12 @@ package com.example.sportai
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MarketProbabilityCalculatorTest {
     @Test
-    fun normalizesThreeWayResultProbabilities() {
+    fun normalizesThreeWayResultProbabilitiesAndReportsOverround() {
         val market = BetBoomOddsMarket(
             key = "result",
             label = "Исход",
@@ -25,11 +26,12 @@ class MarketProbabilityCalculatorTest {
         assertEquals(46.1538, result.selections[0].probabilityPercent, 0.001)
         assertEquals(30.7692, result.selections[1].probabilityPercent, 0.001)
         assertEquals(23.0769, result.selections[2].probabilityPercent, 0.001)
+        assertEquals(8.3333, result.overroundPercent!!, 0.001)
         assertTrue(result.lines.isEmpty())
     }
 
     @Test
-    fun doesNotNormalizeAnIncompleteOutcomeSet() {
+    fun doesNotNormalizeAnIncompleteOutcomeSetOrReportItsMargin() {
         val market = BetBoomOddsMarket(
             key = "result",
             label = "Исход",
@@ -42,11 +44,13 @@ class MarketProbabilityCalculatorTest {
             )
         )
 
-        assertTrue(MarketProbabilityCalculator.calculate(market).selections.isEmpty())
+        val result = MarketProbabilityCalculator.calculate(market)
+        assertTrue(result.selections.isEmpty())
+        assertNull(result.overroundPercent)
     }
 
     @Test
-    fun pairsOverUnderByTheSameTotalLine() {
+    fun pairsOverUnderByTheSameTotalLineAndReportsOverround() {
         val market = BetBoomOddsMarket(
             key = "total",
             label = "Тотал",
@@ -63,6 +67,7 @@ class MarketProbabilityCalculatorTest {
         assertEquals(52.6316, line.firstProbabilityPercent, 0.001)
         assertEquals(47.3684, line.secondProbabilityPercent, 0.001)
         assertEquals(100.0, line.firstProbabilityPercent + line.secondProbabilityPercent, 0.0001)
+        assertEquals(5.5556, line.overroundPercent, 0.001)
     }
 
     @Test
@@ -82,6 +87,7 @@ class MarketProbabilityCalculatorTest {
         assertEquals(-1.5, line.argument, 0.0001)
         assertEquals(50.0, line.firstProbabilityPercent, 0.0001)
         assertEquals(50.0, line.secondProbabilityPercent, 0.0001)
+        assertEquals(5.2632, line.overroundPercent, 0.001)
     }
 
     @Test

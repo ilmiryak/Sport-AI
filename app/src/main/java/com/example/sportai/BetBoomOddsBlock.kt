@@ -105,6 +105,13 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
                                 Text("${probability.probabilityPercent.roundToInt()}%", color = Color(0xFF35D07F), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
+                        probabilities.overroundPercent?.let { margin ->
+                            Text(
+                                "Маржа линии (overround): ${String.format(java.util.Locale.US, "%.2f", margin)}%",
+                                color = Color(0xFF9AA6B2),
+                                fontSize = 10.sp
+                            )
+                        }
                     }
                     if (probabilities.lines.isNotEmpty()) {
                         Text("Вероятность по линиям, без маржи", color = Color(0xFF9AA6B2), fontSize = 10.sp)
@@ -118,6 +125,11 @@ fun BetBoomOddsBlock(event: SportEvent, compact: Boolean) {
                                 "$lineName: ${line.firstLabel} ${line.firstProbabilityPercent.roundToInt()}% · ${line.secondLabel} ${line.secondProbabilityPercent.roundToInt()}%",
                                 color = Color(0xFF9AA6B2),
                                 fontSize = 10.sp
+                            )
+                            Text(
+                                "Маржа линии: ${String.format(java.util.Locale.US, "%.2f", line.overroundPercent)}%",
+                                color = Color(0xFF9AA6B2),
+                                fontSize = 9.sp
                             )
                         }
                     }
