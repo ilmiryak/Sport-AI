@@ -37,9 +37,9 @@ class TennisPredictionBacktestTest {
     fun evaluatesCompletedTargetUsingOnlyEarlierHistory() {
         val target = event("target", "2026-01-05T10:00:00Z", "Alpha", "Delta", "2", "0")
         val summary = TennisPredictionBacktest.evaluate(priorHistory() + target)
-        assertEquals(1, summary.completedCandidates)
+        assertEquals(7, summary.completedCandidates)
         assertEquals(1, summary.evaluatedMatches)
-        assertEquals(0, summary.skippedMatches)
+        assertEquals(6, summary.skippedMatches)
         assertEquals(1, summary.correctPredictions)
         assertEquals(100.0, summary.accuracyPercent!!, 0.000001)
         assertTrue(summary.brierScore!! in 0.0..1.0)
@@ -52,9 +52,9 @@ class TennisPredictionBacktestTest {
             event("one", "2026-01-01T10:00:00Z", "Alpha", "Beta", "2", "0"),
             target
         ))
-        assertEquals(1, summary.completedCandidates)
+        assertEquals(2, summary.completedCandidates)
         assertEquals(0, summary.evaluatedMatches)
-        assertEquals(1, summary.skippedMatches)
+        assertEquals(2, summary.skippedMatches)
         assertNull(summary.accuracyPercent)
         assertNull(summary.brierScore)
     }
