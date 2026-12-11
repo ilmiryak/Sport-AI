@@ -27,8 +27,17 @@ object TennisPredictionBacktest {
                 val away = it.awayScore?.toIntOrNull()
                 home != null && away != null && home >= 0 && away >= 0 && home != away
             }
+            .filter { it.homeName.isNotBlank() && it.awayName.isNotBlank() }
             .filter { runCatching { Instant.parse(it.startTime) }.isSuccess }
-            .sortedBy { it.startTime }
+            // Providers can return the same match more than once. Count one
+            // candidate per kickoff and unordered player pair, even if the
+            // duplicate uses the opposite home/away orientation or UTC offset.
+            .distinctBy { event ->
+                val time = Instant.parse(event.startTime)
+                val players = listOf(event.homeName.trim().lowercase(), event.awayName.trim().lowercase()).sorted()
+                "$time|${players[0]}|${players[1]}"
+            }
+            .sortedBy { Instant.parse(it.startTime) }
             .toList()
 
         var evaluated = 0
