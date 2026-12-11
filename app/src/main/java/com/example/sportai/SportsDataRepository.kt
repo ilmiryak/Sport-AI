@@ -63,16 +63,32 @@ class SportsDataRepository(private val sources: List<SportsDataSource>) {
             mergedEvents[key] = if (existing == null) event else {
                 val sameSides = normalizeParticipant(existing.homeName) == normalizeParticipant(event.homeName) &&
                     normalizeParticipant(existing.awayName) == normalizeParticipant(event.awayName)
+                val reversedSides = normalizeParticipant(existing.homeName) == normalizeParticipant(event.awayName) &&
+                    normalizeParticipant(existing.awayName) == normalizeParticipant(event.homeName)
+                // Keep all score fields in the participant order of the retained event.
+                // A reversed provider row must swap team scores, and tennis set details
+                // are only copied when the source uses the same home/away orientation.
+                val incomingHomeScore = when {
+                    sameSides -> event.homeScore
+                    reversedSides -> event.awayScore
+                    else -> null
+                }
+                val incomingAwayScore = when {
+                    sameSides -> event.awayScore
+                    reversedSides -> event.homeScore
+                    else -> null
+                }
                 val incomingTennisScoreIsRicher =
-                    event.sport.equals("Теннис", ignoreCase = true) &&
+                    sameSides &&
+                        event.sport.equals("Теннис", ignoreCase = true) &&
                         !event.tennisGamesScore.isNullOrBlank() &&
                         existing.tennisGamesScore.isNullOrBlank()
                 existing.copy(
-                    homeScore = if (incomingTennisScoreIsRicher) event.homeScore else existing.homeScore ?: event.homeScore,
-                    awayScore = if (incomingTennisScoreIsRicher) event.awayScore else existing.awayScore ?: event.awayScore,
-                    // Odds are side-specific: never transfer them across reversed home/away order.
+                    homeScore = if (incomingTennisScoreIsRicher) incomingHomeScore else existing.homeScore ?: incomingHomeScore,
+                    awayScore = if (incomingTennisScoreIsRicher) incomingAwayScore else existing.awayScore ?: incomingAwayScore,
+                    // Odds and tennis set strings are orientation-specific.
                     betBoomOddsJson = existing.betBoomOddsJson ?: event.betBoomOddsJson.takeIf { sameSides },
-                    tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore
+                    tennisGamesScore = existing.tennisGamesScore ?: event.tennisGamesScore.takeIf { sameSides }
                 )
             }
         }
