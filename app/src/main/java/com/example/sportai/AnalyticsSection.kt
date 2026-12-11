@@ -89,7 +89,12 @@ fun LazyListScope.AnalyticsSection(
         )
     }
 
-    if (selectedSport != "Теннис") {
+    if (selectedSport == "Теннис") {
+        item {
+            val backtest = remember(sportEvents) { TennisPredictionBacktest.evaluate(sportEvents) }
+            TennisBacktestCard(backtest)
+        }
+    } else {
         item {
             val backtest = remember(sportEvents, selectedSport) { MatchPredictionBacktest.evaluate(sportEvents, selectedSport) }
             MatchBacktestCard(backtest)
@@ -318,6 +323,48 @@ private fun TennisPredictionCard(event: SportEvent, assessment: TennisPrediction
                     fontSize = 10.sp
                 )
             }
+        }
+    }
+}
+
+
+@Composable
+private fun TennisBacktestCard(summary: TennisBacktestSummary) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B222B)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("Историческая проверка Elo", color = Color.White, fontWeight = FontWeight.SemiBold)
+            if (summary.evaluatedMatches == 0) {
+                Text(
+                    "Пока нет матчей с достаточной предшествующей историей. Завершённых матчей-кандидатов: ${summary.completedCandidates}. Для каждого игрока нужны минимум 3 более ранних матча.",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 12.sp
+                )
+            } else {
+                Text(
+                    "Проверено: ${summary.evaluatedMatches} из ${summary.completedCandidates}. Пропущено из-за недостатка истории: ${summary.skippedMatches}.",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 12.sp
+                )
+                Text(
+                    "Точность победителя: ${String.format(java.util.Locale.US, "%.1f%%", summary.accuracyPercent)}",
+                    color = Color(0xFF35D07F),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "Brier: ${String.format(java.util.Locale.US, "%.3f", summary.brierScore)} · ниже — лучше",
+                    color = Color(0xFF9AA6B2),
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                "Walk-forward проверка использует только сохранённые матчи до начала каждого события. История неполная; при малой выборке метрики нестабильны. Модель экспериментальная.",
+                color = Color(0xFF9AA6B2),
+                fontSize = 10.sp
+            )
         }
     }
 }
