@@ -109,7 +109,9 @@ internal object FootballElo {
 
     // Only observed current-season league results. Never join clubs across sources by fuzzy name.
     fun upcoming(event: SportEvent, events: List<SportEvent>, now: Long): Estimate? {
-        if (event.sport != "Футбол" || event.league !in leagues || event.source.isBlank() ||
+        val supported = event.league in leagues ||
+            (event.source == "SportAPI.ai" && event.league == "Premier League")
+        if (event.sport != "Футбол" || !supported || event.source.isBlank() ||
             event.status.lowercase() !in setOf("scheduled","ns","upcoming") ||
             event.homeName == event.awayName || (eventStartTimeEpochMillis(event.startTime) ?: 0L) <= now) return null
         val target = day(event) ?: return null
