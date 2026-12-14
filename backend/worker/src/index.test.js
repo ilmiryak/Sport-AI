@@ -343,3 +343,38 @@ test("odds matching does not rescan all aliases for every event", () => {
   assert.ok(mergeBetBoomOdds(events, matches).every(event => event.betBoomOdds));
   assert.ok(reads <= matches.length * 3);
 });
+
+import worker from "./index.js";
+
+async function dataStatus(status, row, attempt = status?.checkedAt) {
+  const env = {
+    DB: { prepare(sql) {
+      assert.equal(sql, "SELECT 1 AS present FROM matches LIMIT 1");
+      return { first: async () => row };
+    } },
+    APISPORT_API_KEY: "private-key",
+    SPORT_DATA: { get: async key => key.endsWith("last-status") ? status : attempt },
+  };
+  const response = await worker.fetch(new Request("https://test.invalid/health/data"), env);
+  return response.json();
+}
+
+test("data health reports archive presence and redacts provider errors", async () => {
+  const result = await dataStatus({ ok: false, checkedAt: new Date().toISOString(),
+    errors: ["Provider HTTP 429: private-key", "unknown private-key"],
+    updated: [{ sport: "hockey", count: 10, detail: "private-key" }] }, { present: 1 });
+  assert.equal(result.archive, "populated");
+  assert.equal(result.odds.state, "failed");
+  assert.deepEqual(result.odds.errors, ["http_429", "unknown"]);
+  assert.ok(!JSON.stringify(result).includes("private-key"));
+});
+
+test("data health distinguishes empty archive and missing, stale or incomplete odds updates", async () => {
+  const empty = await dataStatus(null, null);
+  assert.equal(empty.archive, "empty");
+  assert.equal(empty.odds.state, "unknown");
+  const old = { ok: true, checkedAt: "2020-01-01T00:00:00Z" };
+  assert.equal((await dataStatus(old)).odds.state, "stale");
+  assert.equal((await dataStatus(old, null, new Date().toISOString())).odds.state, "no_result");
+  assert.equal((await dataStatus({ ok: true, checkedAt: new Date().toISOString() })).odds.state, "ok");
+});

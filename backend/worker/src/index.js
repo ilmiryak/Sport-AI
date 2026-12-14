@@ -354,6 +354,50 @@ export function mergeBetBoomOdds(events = [], oddsMatches = []) {
   });
 }
 
+function oddsFailureCode(error) {
+  const message = String(error ?? "");
+  const http = /^Provider HTTP ([45]\d{2})\b/.exec(message);
+  if (http) return "http_" + http[1];
+  if (/timeout|timed out/i.test(message)) return "timeout";
+  if (/quota|rate limit|лимит/i.test(message)) return "quota";
+  if (/matches is not an array/.test(message)) return "invalid_payload";
+  if (/too large|size limit/i.test(message)) return "size_limit";
+  return "unknown";
+}
+
+async function dataHealth(env) {
+  let archive = "not_configured";
+  if (env.DB) {
+    try {
+      const row = await env.DB.prepare("SELECT 1 AS present FROM matches LIMIT 1").first();
+      archive = row ? "populated" : "empty";
+    } catch { archive = "unavailable"; }
+  }
+  let odds = { state: "not_configured" };
+  if (env.SPORT_DATA && env.APISPORT_API_KEY) {
+    try {
+      const [attempt, status] = await Promise.all([
+        env.SPORT_DATA.get("meta:betboom:last-attempt-at"),
+        env.SPORT_DATA.get("meta:betboom:last-status", "json"),
+      ]);
+      const valid = value => typeof value === "string" && Number.isFinite(Date.parse(value))
+        ? new Date(value).toISOString() : null;
+      const lastAttempt = valid(attempt);
+      const checkedAt = valid(status?.checkedAt);
+      const pending = lastAttempt && (!checkedAt || Date.parse(lastAttempt) > Date.parse(checkedAt));
+      const state = pending ? "no_result" : !checkedAt ? "unknown" :
+        !status.ok ? "failed" : !isBetBoomSnapshotFresh(checkedAt) ? "stale" : "ok";
+      odds = { state, lastAttempt, checkedAt,
+        errors: (status?.errors ?? []).map(oddsFailureCode),
+        updated: (status?.updated ?? []).filter(item => Object.hasOwn(SPORTS, item?.sport))
+          .map(({ sport, count }) => ({ sport, count: Number.isSafeInteger(count) ? count : null })),
+      };
+    } catch { odds = { state: "unavailable" }; }
+  }
+  return json({ archive, archiveEnabled: env.D1_ARCHIVE_ENABLED === "true", odds }, 200,
+    { "cache-control": "public, max-age=60" });
+}
+
 async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
   if (!env.APISPORT_API_KEY || !env.SPORT_DATA) return;
   const checkedAt = new Date(scheduledTime).toISOString();
@@ -702,6 +746,7 @@ export default {
       return json({ status: "refresh_started", message: "Обновление данных запущено." }, 202);
     }
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+    if (url.pathname === "/health/data") return dataHealth(env);
     if (url.pathname === "/health") {
       return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA), betBoomConfigured: Boolean(env.APISPORT_API_KEY) });
     }
