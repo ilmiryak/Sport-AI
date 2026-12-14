@@ -90,4 +90,34 @@ class MatchStatusTest {
         }
     }
 
+
+    @Test fun missingScoresAreNotDraws() {
+        val event = SportEvent("a","Футбол","Test","A — B","2026-12-16T01:00:00Z",
+            "Scheduled","A","B","0","0","Test")
+        for (status in listOf("Scheduled","NS","upcoming","Not Started","В расписании")) {
+            assertTrue(MatchStatus.isScheduled(status))
+            assertTrue(scoreText(event.copy(status=status)) == "—")
+        }
+        assertTrue(scoreText(event.copy(status="FT")) == "0 : 0")
+        assertTrue(scoreText(event.copy(status="LIVE", awayScore=null)) == "—")
+        assertTrue(scoreText(event.copy(status="FT", homeScore="2")) == "2 : 0")
+        assertTrue(startLabel("invalid") == "—")
+        assertTrue(startLabel(event.startTime).matches(Regex("""\d{2}\.\d{2} \d{2}:\d{2}""")))
+    }
+
+    @Test fun respectsTennisCancellationAndPeriodCodes() {
+        assertTrue(MatchStatus.isUnavailable("upcoming · Cancelled"))
+        assertFalse(MatchStatus.isScheduled("upcoming · Cancelled"))
+        assertFalse(MatchStatus.isCompleted("Теннис","completed · Cancelled"))
+        assertTrue(MatchStatus.isLive("P1"))
+        assertTrue(MatchStatus.isLive("2H"))
+        assertFalse(MatchStatus.isLive("NS"))
+    }
+
+    @Test fun groupsOnlyEspnAccessDenials() {
+        val text = summarizeEspnErrors((1..6).map { "League $it: HTTP 403." } + "Other: HTTP 502.")
+        assertTrue(text.contains("6"))
+        assertTrue(text.contains("HTTP 502"))
+        assertTrue(Regex("HTTP 403").findAll(text).count() == 1)
+    }
 }
