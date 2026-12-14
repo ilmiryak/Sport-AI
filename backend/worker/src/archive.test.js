@@ -183,3 +183,57 @@ test("football/hockey feed archiver excludes tennis and uses normalized feed IDs
   assert.equal(calls[0].values[0], "SportAPI.ai:101");
   assert.equal(calls[0].values[12], "101");
 });
+
+import { historyOffset, restoreRecent } from "./index.js";
+test("scheduled backfill covers 21 days without extra slots or manual changes", () => {
+  const env = { DB: {}, D1_ARCHIVE_ENABLED: "true" };
+  const offsets = Array.from({length:24}, (_, h) => historyOffset(env, Date.UTC(2026,11,14,h,30)));
+  assert.equal(new Set(offsets).size,21);
+  assert.equal(Math.min(...offsets),-21);
+  assert.equal(historyOffset(env),1);
+  assert.equal(historyOffset(env, Date.UTC(2026,11,14,1)),1);
+  assert.equal(historyOffset({}, Date.UTC(2026,11,14,1,30)),1);
+});
+test("same numeric ID across sports stays separate and restored NHL IDs match Android", async () => {
+  const rows = [];
+  const db = { prepare() {return {bind(...args) {return {args, async all(){return {results: [
+    {source:"SportAPI.ai",provider_event_id:"nhl:5",home_name:"A",away_name:"B",home_score:"2",away_score:"1",status:"FT",start_time_utc:NOW}
+  ]}}}}}}, async batch(s) {rows.push(...s)} };
+  await archiveFootballAndHockeyFeed(db, [ {...football,providerEventId:5}, {...football,providerEventId:5,sport:"Хоккей",source:"SportAPI.ai"} ], NOW);
+  assert.equal(rows.length,2);
+  assert.notEqual(rows[0].args[0],rows[1].args[0]);
+  const env = { DB:db, D1_ARCHIVE_ENABLED:"true" };
+  const feed = await restoreRecent(env,"hockey",{events:[]});
+  assert.equal(feed.events[0].id,"sportapi-hockey-5");
+  assert.equal((await restoreRecent(env,"hockey",feed)).events.length,1);
+  assert.equal(await restoreRecent(env,"tennis",feed),feed);
+});
+
+test("SQLite replay restores scores through the Android feed with empty KV", {skip: Number(process.versions.node.split(".")[0]) < 23}, async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readFileSync } = await import("node:fs");
+  const { default: worker, normalizeFootball, normalizeHockey } = await import("./index.js");
+  const sql = new DatabaseSync(":memory:");
+  try {
+    sql.exec(readFileSync(new URL("../migrations/0001_create_matches.sql", import.meta.url), "utf8"));
+    const db = { prepare(q) {
+      const s = sql.prepare(q);
+      return {first:()=>s.get(), bind(...a) {return {run:()=>s.run(...a), all:()=>({results:s.all(...a)})}}};
+    }, batch:ss=>ss.forEach(s=>s.run()) };
+    const time = new Date(Date.now()-86400000).toISOString();
+    const games = [
+      ...normalizeFootball({data:[{id:12,kickoff_utc:time,status:"FT",home_team:"A",away_team:"B",home_score:0,away_score:0}]}),
+      ...normalizeHockey({data:[{id:12,start:time,status:"FT",home:{name:"AA",score:3},away:{name:"BB",score:2}}]})
+    ];
+    for(let i=0;i<2;i++) await archiveFootballAndHockeyFeed(db,games);
+    assert.equal(sql.prepare("select count(*) n from matches").get().n,2);
+    for(const sport of ["football","hockey"]) {
+      const r = await worker.fetch(new Request("https://test.invalid/v1/events?sport="+sport),
+        {DB:db,D1_ARCHIVE_ENABLED:"true",SPORT_DATA:{get:async()=>null}});
+      const body = await r.json();
+      assert.equal(body.events.length,1);
+      assert.equal(body.events[0].id,"sportapi-"+sport+"-12");
+      assert.equal(body.events[0].homeScore,sport==="football"?"0":"3");
+    }
+  } finally { sql.close(); }
+});

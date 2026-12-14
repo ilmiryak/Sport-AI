@@ -367,10 +367,14 @@ function oddsFailureCode(error) {
 
 async function dataHealth(env) {
   let archive = "not_configured";
+  let archiveLatest = null;
   if (env.DB) {
     try {
       const row = await env.DB.prepare("SELECT 1 AS present FROM matches LIMIT 1").first();
       archive = row ? "populated" : "empty";
+      if (row && env.D1_ARCHIVE_ENABLED === "true") {
+        archiveLatest = (await env.DB.prepare("SELECT completed_at FROM matches ORDER BY completed_at DESC LIMIT 1").first())?.completed_at ?? null;
+      }
     } catch { archive = "unavailable"; }
   }
   let odds = { state: "not_configured" };
@@ -394,7 +398,7 @@ async function dataHealth(env) {
       };
     } catch { odds = { state: "unavailable" }; }
   }
-  return json({ archive, archiveEnabled: env.D1_ARCHIVE_ENABLED === "true", odds }, 200,
+  return json({ archive, archiveLatest, archiveEnabled: env.D1_ARCHIVE_ENABLED === "true", odds }, 200,
     { "cache-control": "public, max-age=60" });
 }
 
@@ -449,7 +453,42 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
 }
 
 
-// Optional, explicitly disabled-by-default durable archive. Uses only results already fetched.
+// Keep today's half-hour updates. At :30 reuse the tomorrow slot for
+// one previous UTC date. At :00 and on manual refresh keep tomorrow.
+export function historyOffset(env, scheduledTime) {
+  const d = new Date(scheduledTime);
+  if (!env.DB || env.D1_ARCHIVE_ENABLED !== "true" || d.getUTCMinutes() !== 30) return 1;
+  const h = d.getUTCHours();
+  return h < 21 ? -1 - h : -1;
+}
+
+export async function restoreRecent(env, sport, snapshot) {
+  if (!env.DB || env.D1_ARCHIVE_ENABLED !== "true" || !["football","hockey"].includes(sport)) return snapshot;
+  try {
+    const { results } = await env.DB.prepare(
+      "SELECT source,provider_event_id,league,start_time_utc,status,home_name,away_name,home_score,away_score FROM matches WHERE sport = ? AND start_time_utc >= ? AND start_time_utc < ? ORDER BY start_time_utc DESC LIMIT 2000"
+    ).bind(sport, utcDate(-21), new Date().toISOString()).all();
+    const events = new Map(snapshot.events.map(e => [e.id, e]));
+    for (const r of results) {
+      const khl = r.source === "SportStatsAPI";
+      if (!khl && r.source !== "SportAPI.ai") continue;
+      const pid = r.provider_event_id?.replace(/^nhl:/, "");
+      if (!pid && !khl) continue;
+      const id = khl ? "sportstats-khl-" + (pid || [r.start_time_utc,r.home_name,r.away_name].join("|"))
+        : "sportapi-" + sport + "-" + pid;
+      const event = eventBase({id, providerEventId: pid, sport: SPORTS[sport], league: r.league,
+        startTime: r.start_time_utc, status: r.status, homeName: r.home_name, awayName: r.away_name,
+        homeScore: r.home_score, awayScore: r.away_score, source: r.source});
+      if (event && !events.has(id)) events.set(id, event);
+    }
+    return { ...snapshot, events: [...events.values()] };
+  } catch {
+    console.error("D1 recent archive read failed");
+    return snapshot;
+  }
+}
+
+
 async function archiveFeedIfEnabled(env, events) {
   if (env.D1_ARCHIVE_ENABLED !== "true") return;
   if (!env.DB) {
@@ -520,9 +559,10 @@ function moscowDate(offsetDays = 0) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-async function refreshFootball(env) {
+async function refreshFootball(env, scheduledTime) {
   if (!env.SPORTAPI_KEY) return;
-  const dates = [utcDate(0), utcDate(1)];
+  const offset = historyOffset(env, scheduledTime);
+  const dates = [utcDate(0), utcDate(offset)];
   const results = await Promise.allSettled(dates.map((date) =>
     providerJson(`https://sportapi.ai/api/fixtures/date/${date}`, env.SPORTAPI_KEY, "X-Api-Key")
   ));
@@ -537,13 +577,16 @@ async function refreshFootball(env) {
       errors.push(result.reason?.message || "ошибка SportAPI.ai");
     }
   });
-  await persistDailySnapshot(env, "football", events, successfulDates, errors);
   await archiveFeedIfEnabled(env, events);
+  await persistDailySnapshot(env, "football",
+    offset < 0 ? events.filter(e => e.startTime.slice(0,10) >= dates[0]) : events,
+    successfulDates.filter(d => d >= dates[0]), errors);
 }
 
-async function refreshHockey(env) {
+async function refreshHockey(env, scheduledTime) {
   if (!env.SPORTAPI_KEY) return;
-  const dates = [utcDate(0), utcDate(1)];
+  const offset = historyOffset(env, scheduledTime);
+  const dates = [utcDate(0), utcDate(offset)];
   const results = await Promise.allSettled(dates.map((date) =>
     providerJson(`https://sportapi.ai/api/hockey/games/date/${date}?league=nhl`, env.SPORTAPI_KEY, "X-Api-Key")
   ));
@@ -558,8 +601,10 @@ async function refreshHockey(env) {
       errors.push(result.reason?.message || "ошибка SportAPI.ai");
     }
   });
-  await persistDailySnapshot(env, "hockey", events, successfulDates, errors);
   await archiveFeedIfEnabled(env, events);
+  await persistDailySnapshot(env, "hockey",
+    offset < 0 ? events.filter(e => e.startTime.slice(0,10) >= dates[0]) : events,
+    successfulDates.filter(d => d >= dates[0]), errors);
 }
 
 export function isKhlScheduledRefreshDue(scheduledTime) {
@@ -815,7 +860,7 @@ export default {
       } else {
         snapshot = await env.SPORT_DATA.get(`events:${sport}`, "json");
       }
-      if (!snapshot) return json({ events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." }, 200);
+      if (!snapshot) snapshot = { events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." };
       if (snapshot?.events?.length) {
         const oddsSnapshot = await env.SPORT_DATA.get(`odds:${sport}`, "json");
         if (hasBetBoomOddsSnapshot(oddsSnapshot)) {
@@ -827,6 +872,7 @@ export default {
           };
         }
       }
+      snapshot = await restoreRecent(env, sport, snapshot);
       return json(snapshot, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
     }
     return json({ error: "not_found" }, 404);
@@ -834,8 +880,8 @@ export default {
 
   async scheduled(controller, env, ctx) {
     const tasks = [
-      refreshFootball(env),
-      refreshHockey(env),
+      refreshFootball(env, controller.scheduledTime),
+      refreshHockey(env, controller.scheduledTime),
       ...(isKhlScheduledRefreshDue(controller.scheduledTime) ? [refreshKhl(env)] : []),
       refreshTennis(env, controller.scheduledTime),
       ...(new Date(controller.scheduledTime).getUTCMinutes() === 0 ? [refreshBetBoomOdds(env, controller.scheduledTime)] : []),

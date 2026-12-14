@@ -153,8 +153,10 @@ ON CONFLICT(match_id) DO UPDATE SET
   status = excluded.status,
   outcome = excluded.outcome,
   last_seen_at = excluded.last_seen_at,
-  completed_at = excluded.completed_at,
   data_quality_flags = excluded.data_quality_flags
+WHERE matches.home_score IS NOT excluded.home_score OR matches.away_score IS NOT excluded.away_score
+   OR matches.status IS NOT excluded.status OR matches.score_detail_json IS NOT excluded.score_detail_json
+   OR matches.outcome IS NOT excluded.outcome OR matches.league IS NOT excluded.league
 `;
 
 export async function archiveCompletedMatches(db, matches, now = new Date().toISOString()) {
@@ -171,7 +173,7 @@ export async function archiveCompletedMatches(db, matches, now = new Date().toIS
     row.homeScore, row.awayScore, row.scoreDetailJson, row.status, row.outcome, row.source,
     row.providerEventId, row.firstSeenAt, row.lastSeenAt, row.completedAt, row.dataQualityFlags,
   ));
-  await db.batch(statements);
+  for (let n = 0; n < statements.length; n += 50) await db.batch(statements.slice(n, n + 50));
   return { accepted: records.length, rejected: matches.length - records.length };
 }
 
@@ -186,7 +188,9 @@ export async function archiveFootballAndHockeyFeed(db, matches, now = new Date()
     return ["football", "футбол", "hockey", "хоккей", "nhl", "khl"].includes(sport);
   }).map((match) => ({
     ...match,
-    providerEventId: match.providerEventId ?? null,
+    // SportAPI.ai uses independent numeric identifiers for football and NHL.
+    providerEventId: archiveSport(match) === "nhl" && clean(match.providerEventId)
+      ? "nhl:" + clean(match.providerEventId) : match.providerEventId ?? null,
   }));
   return archiveCompletedMatches(db, eligible, now);
 }
