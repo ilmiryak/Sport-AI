@@ -12,12 +12,18 @@ android {
         applicationId = "com.example.sportai"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
+        manifestPlaceholders["appLabel"] = "Sport AI"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
         buildConfigField("String", "SPORTS_BACKEND_URL", "\"$backendUrl\"")
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".lab"
+            versionNameSuffix = "-lab"
+            manifestPlaceholders["appLabel"] = "Sport AI Lab"
+        }
         release {
             isMinifyEnabled = false
         }
