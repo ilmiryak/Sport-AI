@@ -68,6 +68,7 @@ fun SportMasterApp() {
     var selectedEventOddsHistory by remember { mutableStateOf(emptyList<OddsSnapshot>()) }
     var oddsHistoryRevision by remember { mutableIntStateOf(0) }
     var feed by remember { mutableStateOf<FeedResult?>(null) }
+    val lastFeedErrors = remember { mutableStateMapOf<String, String>() }
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var isForeground by remember { mutableStateOf(true) }
@@ -137,16 +138,22 @@ fun SportMasterApp() {
     suspend fun refreshFeed(force: Boolean) {
         refreshMutex.withLock {
         try {
-            if (force) dataRepository.invalidateCache(selectedSport)
+            val sport = selectedSport
+            if (force) dataRepository.invalidateCache(sport)
             loading = feed == null
             refreshing = true
-            val latest = dataRepository.load(selectedSport)
+            val latest = dataRepository.load(sport)
+            val issues = feedIssues(latest.message)
+            if (issues.isNotEmpty()) {
+                lastFeedErrors[sport] = localCheckTime(java.time.Instant.now()) + "\n" + issues.joinToString("\n")
+            }
             val storedEvents = withContext(Dispatchers.IO) {
                 runCatching {
                     if (latest.events.isNotEmpty()) database.saveEvents(latest.events)
-                    database.getEvents(selectedSport)
+                    database.getEvents(sport)
                 }.getOrDefault(emptyList())
             }
+            if (sport != selectedSport) return@withLock
             feed = when {
                 latest.events.isNotEmpty() && storedEvents.isNotEmpty() -> latest.copy(events = storedEvents)
                 latest.events.isNotEmpty() -> latest
@@ -320,6 +327,7 @@ fun SportMasterApp() {
                     }
                 }
             } else {
+                item(key = "health") { SourceHealthCard(lastFeedErrors.toMap()) }
                 item {
                     SettingsSection(autoRefreshEnabled, { autoRefreshEnabled = it }, refreshIntervalSeconds, { refreshIntervalSeconds = it }, showOdds, { showOdds = it }, { coroutineScope.launch { refreshFeed(force = true) } })
                 }
@@ -595,8 +603,38 @@ private fun SettingsSection(
             }
         }
         SectionCard("Данные и аналитика",
-            "Основной источник — SPORT MASTER AI Backend, ESPN — резервный. Коэффициенты показываются только при совпадении события с линией BetBoom. Модель футбола и хоккея экспериментальная; историческая проверка ограничена матчами, сохранёнными на устройстве. Для тенниса добавлена экспериментальная Elo-оценка по локальной истории; она пока не откалибрована.",
+            "Основной источник — SPORT MASTER AI Backend, ESPN — резервный. Коэффициенты поступают отдельно от событий. Для проверки футбольного Elo в приложение встроены 8 602 матча. Оценки предстоящих игр зависят от истории на устройстве. Модели экспериментальные.",
             "Информация")
         Text("Настройки сохраняются на этом устройстве.", color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun SourceHealthCard(errors: Map<String, String>) {
+    var revision by remember { mutableIntStateOf(0) }
+    var health by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(revision) {
+        health = checkDataHealth(BuildConfig.SPORTS_BACKEND_URL)
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Диагностика источников", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("Последние HTTP-ошибки лент за сеанс", color = Muted, fontSize = 12.sp)
+            if (errors.isEmpty()) {
+                Text("Пока не зафиксированы", color = Color.White, fontSize = 13.sp)
+            } else {
+                errors.forEach { (sport, detail) ->
+                    Text("$sport · $detail", color = Color(0xFFFFC857), fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+            Divider(color = Muted.copy(alpha = 0.2f))
+            Text(health ?: "Проверяем сервер…", color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
+            Text("Время устройства. Проверка читает статус сервера и не запрашивает новые коэффициенты.",
+                color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+            OutlinedButton(enabled = health != null, onClick = { health = null; revision++ }) {
+                Text("Проверить сервер", color = Accent)
+            }
+        }
     }
 }

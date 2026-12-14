@@ -43,10 +43,10 @@ class BackendSportsDataSource(private val baseUrl: String) : SportsDataSource {
                     continue
                 }
                 if (code !in 200..299) {
-                    val detail = backendHttpErrorDetail(body)
+                    val detail = if (code in listOf(401, 403, 429)) httpExplanation(code) else backendHttpErrorDetail(body)
                     val message = buildString {
-                        append("Сервер данных ответил HTTP $code.")
-                        if (!detail.isNullOrBlank()) append(" Причина: $detail")
+                        append("Лента «$sport» · HTTP $code.")
+                        if (!detail.isNullOrBlank()) append(" $detail")
                     }
                     return@withContext FeedResult(emptyList(), sourceName, "—", message)
                 }
