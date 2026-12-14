@@ -50,6 +50,15 @@ class FootballEloTest {
         assertNull(FootballElo.upcoming(target.copy(status="FT"),games,now))
     }
 
+    @Test fun ambiguousLeagueNameIsProviderScoped() {
+        fun predict(source: String): FootballElo.Estimate? {
+            fun adapt(e: SportEvent) = e.copy(league="Premier League", source=source)
+            return FootballElo.upcoming(adapt(target),games.map { adapt(it) },now)
+        }
+        assertNotNull(predict("SportAPI.ai"))
+        assertNull(predict("Other"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectIncompleteSeason() {
         FootballElo.evaluate(("2023-24|en|" + (1..20).joinToString("|")).reader())
