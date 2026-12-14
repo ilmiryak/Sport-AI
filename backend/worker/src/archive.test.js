@@ -185,11 +185,19 @@ test("football/hockey feed archiver excludes tennis and uses normalized feed IDs
 });
 
 import { historyOffset, restoreRecent } from "./index.js";
-test("scheduled backfill covers 21 days without extra slots or manual changes", () => {
+test("scheduled backfill scans 90 days without extra slots or manual changes", () => {
   const env = { DB: {}, D1_ARCHIVE_ENABLED: "true" };
-  const offsets = Array.from({length:24}, (_, h) => historyOffset(env, Date.UTC(2026,11,14,h,30)));
-  assert.equal(new Set(offsets).size,21);
-  assert.equal(Math.min(...offsets),-21);
+  const dates = new Set();
+  for (let day=0; day<5; day++) {
+    for (let hour=0; hour<24; hour++) {
+      const offset = historyOffset(env, Date.UTC(2026,11,15+day,hour,30));
+      assert.ok(offset >= -90 && offset < 0);
+      if (hour % 8 === 0) assert.equal(offset,-1);
+      dates.add(day + offset);
+    }
+    if (day === 0) for(let d=1;d<=21;d++) assert.ok(dates.has(-d));
+  }
+  for (let d=4-90; d<4; d++) assert.ok(dates.has(d), "missing date " + d);
   assert.equal(historyOffset(env),1);
   assert.equal(historyOffset(env, Date.UTC(2026,11,14,1)),1);
   assert.equal(historyOffset({}, Date.UTC(2026,11,14,1,30)),1);
@@ -235,6 +243,17 @@ test("SQLite replay restores scores through the Android feed with empty KV", {sk
       assert.equal(body.events[0].id,"sportapi-"+sport+"-12");
       assert.equal(body.events[0].homeScore,sport==="football"?"0":"3");
     }
+    const older = new Date(Date.now()-55*86400000).toISOString();
+    await archiveFootballAndHockeyFeed(db, [
+      {...games[0],providerEventId:44,startTime:older,league:"German Bundesliga"},
+      {...games[0],providerEventId:45,startTime:older,league:"Other Cup"},
+      {...games[1],providerEventId:46,startTime:older}
+    ]);
+    const env = { DB:db, D1_ARCHIVE_ENABLED:"true" };
+    const f = await restoreRecent(env,"football",{events:[]});
+    assert.deepEqual(f.events.map(e=>e.id).sort(), ["sportapi-football-12","sportapi-football-44"]);
+    const h = await restoreRecent(env,"hockey",{events:[]});
+    assert.deepEqual(h.events.map(e=>e.id).sort(), ["sportapi-hockey-12","sportapi-hockey-46"]);
   } finally { sql.close(); }
 });
 

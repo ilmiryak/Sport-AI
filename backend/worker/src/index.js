@@ -463,15 +463,30 @@ export function historyOffset(env, scheduledTime) {
   const d = new Date(scheduledTime);
   if (!env.DB || env.D1_ARCHIVE_ENABLED !== "true" || d.getUTCMinutes() !== 30) return 1;
   const h = d.getUTCHours();
-  return h < 21 ? -1 - h : -1;
+  // Three checks for late results each day. The other slots scan older
+  // UTC dates in five-day blocks. Anchor the scan so midnight skips no date.
+  if (h % 8 === 0) return -1;
+  const day = Math.floor((d.getTime() - Date.UTC(2026, 11, 15)) / 86400000);
+  const phase = ((day % 5) + 5) % 5;
+  const slot = h - 1 - Math.floor(h / 8);
+  const age = 2 + phase * 22 + slot;
+  return age > 90 ? -2 : -age;
 }
 
 export async function restoreRecent(env, sport, snapshot) {
   if (!env.DB || env.D1_ARCHIVE_ENABLED !== "true" || !["football","hockey"].includes(sport)) return snapshot;
   try {
     const { results } = await env.DB.prepare(
-      "SELECT source,provider_event_id,league,start_time_utc,status,home_name,away_name,home_score,away_score FROM matches WHERE sport = ? AND start_time_utc >= ? AND start_time_utc < ? ORDER BY start_time_utc DESC LIMIT 2000"
-    ).bind(sport, utcDate(-21), new Date().toISOString()).all();
+      `SELECT source,provider_event_id,league,start_time_utc,status,home_name,away_name,home_score,away_score
+       FROM matches WHERE sport = ? AND start_time_utc >= ? AND start_time_utc < ?
+       AND (sport = 'hockey' OR start_time_utc >= ? OR league IN
+            ('English Premier League','Premier League (England)','Premier League','Spanish La Liga',
+             'La Liga','Italian Serie A','German Bundesliga','French Ligue 1'))
+       ORDER BY CASE WHEN sport = 'football' AND league IN
+            ('English Premier League','Premier League (England)','Premier League','Spanish La Liga',
+             'La Liga','Italian Serie A','German Bundesliga','French Ligue 1') THEN 0 ELSE 1 END,
+             start_time_utc DESC LIMIT 2000`
+    ).bind(sport, utcDate(-90), new Date().toISOString(), utcDate(-21)).all();
     const events = new Map(snapshot.events.map(e => [e.id, e]));
     for (const r of results) {
       const khl = r.source === "SportStatsAPI";
