@@ -289,7 +289,7 @@ private fun TennisBacktestCard(summary: TennisBacktestSummary) {
     }
 }
 
-private val archiveLabels = mapOf("all" to "Все", "en" to "Англия", "es" to "Испания",
+private val archiveLabels = mapOf("validation" to "Проверка", "all" to "Все", "en" to "Англия", "es" to "Испания",
     "de" to "Германия", "it" to "Италия", "fr" to "Франция")
 
 @Composable
@@ -305,7 +305,7 @@ private fun FootballHistoryCard() {
               catch (_: IndexOutOfBoundsException) { emptyList() }
         }
     }
-    var selected by remember { mutableStateOf("all") }
+    var selected by remember { mutableStateOf("validation") }
     AnalyticsCard {
         Text("Elo  ·  Проверка на истории", color = Color.White, fontWeight = FontWeight.Bold)
         val current = reports?.find { it.league == selected }
@@ -314,20 +314,26 @@ private fun FootballHistoryCard() {
                 color = AnalyticsMuted, fontSize = 12.sp)
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                reports.orEmpty().forEach { report ->
+                reports.orEmpty().sortedByDescending { it.league == "validation" }.forEach { report ->
                     FilterChip(selected = report.league == selected, onClick = { selected = report.league },
                         label = { Text(archiveLabels.getValue(report.league)) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF263B32),
                             selectedLabelColor = AnalyticsAccent,labelColor = AnalyticsMuted))
                 }
             }
-            Text("Сезонов: ${current.seasons}  ·  Матчей: ${current.games}  ·  Оценок: ${current.tested}",
+            Text(if (current.league == "validation") "2023/24 и 2024/25 · вне подбора параметров"
+                 else "Включает сезоны подбора параметров", color = AnalyticsMuted, fontSize = 12.sp)
+            Text("Сезонов лиг: ${current.seasons}  ·  Матчей: ${current.games}  ·  Оценок: ${current.tested}",
                 color = AnalyticsMuted, fontSize = 12.sp)
             fun line(name: String, loss: Double, brier: Double) =
                 String.format(Locale.US, "%s   ·   Log loss %.4f   ·   Brier %.4f",name,loss,brier)
-            Text(line("Elo",current.loss,current.brier), color = AnalyticsAccent, fontSize = 13.sp)
+            Text(String.format(Locale.US, "Угадан исход   %.2f%%   ·   раньше %.2f%%",
+                100.0 * current.hits / current.tested, 100.0 * current.oldHits / current.tested),
+                color = Color.White, fontSize = 14.sp)
+            Text(line("Elo 2",current.loss,current.brier), color = AnalyticsAccent, fontSize = 13.sp)
+            Text(line("Elo 1",current.oldLoss,current.oldBrier),color = Color.White,fontSize = 13.sp)
             Text(line("Частоты",current.referenceLoss,current.referenceBrier),color = Color.White,fontSize = 13.sp)
-            Text("Меньше — лучше. Каждый прогноз учитывает только предыдущие дни. Минимум 5 игр у каждой команды. Сравнение с частотами исходов лиги, без коэффициентов.",
+            Text("Для Log loss и Brier меньше — лучше. Каждый прогноз учитывает только предыдущие дни. Минимум 5 игр у каждой команды. Сравнение с частотами исходов лиги, без коэффициентов.",
                 color = AnalyticsMuted,fontSize = 12.sp,lineHeight = 16.sp)
             Text("OpenFootball · CC0 · полные сезоны в архиве 2020/21–2024/25",
                 color = AnalyticsMuted,fontSize = 11.sp)
@@ -345,7 +351,7 @@ private fun FootballEstimate(event: SportEvent, events: List<SportEvent>) {
         Text("Elo · нет оценки для этой лиги или выборки", color = AnalyticsMuted, fontSize = 11.sp)
     } else {
         val p = estimate.probabilities
-        Text(String.format(Locale.US,"Elo   П1 %.1f%%   Х %.1f%%   П2 %.1f%%",100*p[0],100*p[1],100*p[2]),
+        Text(String.format(Locale.US,"Elo 2   П1 %.1f%%   Х %.1f%%   П2 %.1f%%",100*p[0],100*p[1],100*p[2]),
             color = AnalyticsAccent,fontSize = 13.sp)
         Text("Локальная история сезона · игр ${estimate.homeGames} / ${estimate.awayGames} · выборка может быть неполной",
             color = AnalyticsMuted,fontSize = 11.sp)

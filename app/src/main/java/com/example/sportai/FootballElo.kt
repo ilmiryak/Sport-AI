@@ -11,9 +11,10 @@ internal object FootballElo {
     data class Game(val day: LocalDate, val home: String, val away: String, val hg: Int, val ag: Int)
     data class Estimate(val probabilities: List<Double>, val homeGames: Int, val awayGames: Int)
     data class Report(val league: String, val seasons: Int, val games: Int, val tested: Int,
-                      val loss: Double, val referenceLoss: Double, val brier: Double, val referenceBrier: Double)
+                      val loss: Double, val referenceLoss: Double, val brier: Double, val referenceBrier: Double,
+                      val oldLoss: Double, val oldBrier: Double, val hits: Int, val oldHits: Int)
 
-    private class Season {
+    private class Season(private val legacy: Boolean = false) {
         val rating = mutableMapOf<String, Double>()
         val played = mutableMapOf<String, Int>()
         val counts = intArrayOf(1,1,1)
@@ -24,8 +25,12 @@ internal object FootballElo {
             val x = played[h] ?: 0
             val y = played[a] ?: 0
             if (minOf(x,y) < 5) return null
-            val draw = reference()[1]
-            val p = strength(h,a)
+            // Selected on 2020/21–2022/23 only. Smooth the early draw rate and
+            // reduce it for mismatched teams. Keep the update scale at 400.
+            val p = if (legacy) strength(h,a) else 1.0 / (1 + 10.0.pow(
+                (rating.getValue(a) - rating.getValue(h) - 60) / 340))
+            val draw = if (legacy) reference()[1] else
+                (counts[1] + 10.0) / (counts.sum() + 40) * (1 - 0.65 * (2*p-1).pow(2))
             return Estimate(listOf((1-draw)*p, draw, (1-draw)*(1-p)), x, y)
         }
         fun replay(games: List<Game>, observe: (Int, List<Double>, List<Double>) -> Unit) {
@@ -36,7 +41,7 @@ internal object FootballElo {
                     require(h != a && h.isNotBlank() && a.isNotBlank() && hg >= 0 && ag >= 0)
                     val result = 1 - hg.compareTo(ag)
                     estimate(h,a)?.let { observe(result, it.probabilities, reference()) }
-                    val delta = 20 * (1 - result * 0.5 - strength(h,a))
+                    val delta = (if (legacy) 20 else 44) * (1 - result * 0.5 - strength(h,a))
                     require(changes.put(h,delta) == null && changes.put(a,-delta) == null)
                     outcomes[result]++
                 }
@@ -53,18 +58,20 @@ internal object FootballElo {
         var seasons = 0
         var games = 0
         var n = 0
-        val loss = DoubleArray(2)
-        val brier = DoubleArray(2)
-        fun add(result: Int, elo: List<Double>, base: List<Double>) {
+        val loss = DoubleArray(3)
+        val brier = DoubleArray(3)
+        val hits = IntArray(3)
+        fun add(result: Int, elo: List<Double>, base: List<Double>, old: List<Double>) {
             n++
-            listOf(elo,base).forEachIndexed { index, p ->
+            listOf(elo,base,old).forEachIndexed { index, p ->
+                if (p.indices.maxByOrNull { p[it] } == result) hits[index]++
                 loss[index] -= ln(p[result])
                 brier[index] += p.indices.sumOf { (p[it] - (if (it == result) 1.0 else 0.0)).pow(2) }
             }
         }
         fun report(key: String): Report {
             require(n > 0)
-            return Report(key,seasons,games,n,loss[0]/n,loss[1]/n,brier[0]/n,brier[1]/n)
+            return Report(key,seasons,games,n,loss[0]/n,loss[1]/n,brier[0]/n,brier[1]/n,loss[2]/n,brier[2]/n,hits[0],hits[2])
         }
     }
 
@@ -74,13 +81,22 @@ internal object FootballElo {
         val games = mutableListOf<Game>()
         var teams = emptyList<String>()
         var league = ""
+        var heldOut = false
         fun finish() {
             if (teams.isEmpty()) return
             require(teams.distinct().size == teams.size && games.size == teams.size * (teams.size-1))
             require(games.map { it.home to it.away }.toSet().size == games.size)
-            val targets = listOf(metrics.getValue("all"), metrics.getOrPut(league) { Metrics() })
+            val targets = mutableListOf(metrics.getValue("all"), metrics.getOrPut(league) { Metrics() })
+            if (heldOut) targets.add(metrics.getOrPut("validation") { Metrics() })
             targets.forEach { it.seasons++; it.games += games.size }
-            Season().replay(games) { result, elo, base -> targets.forEach { it.add(result,elo,base) } }
+            val old = mutableListOf<List<Double>>()
+            Season(legacy = true).replay(games) { _, forecast, _ -> old.add(forecast) }
+            var index = 0
+            Season().replay(games) { result, elo, base ->
+                val previous = old[index++]
+                targets.forEach { it.add(result,elo,base,previous) }
+            }
+            require(index == old.size)
             games.clear()
         }
         reader.forEachLine { line ->
@@ -89,6 +105,7 @@ internal object FootballElo {
                 if (v.size > 5) {
                     finish()
                     require(seen.add(v[0]+v[1]) && v.size in listOf(20,22))
+                    heldOut = v[0] in setOf("2023-24", "2024-25")
                     league = v[1]
                     teams = v.drop(2)
                 } else {
