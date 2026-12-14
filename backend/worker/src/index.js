@@ -290,17 +290,6 @@ export function normalizeBetBoomMatches(payload) {
   }).filter((match) => match && match.id);
 }
 
-function namesMatch(event, match) {
-  const eventHome = normalizedTeamName(event.homeName);
-  const eventAway = normalizedTeamName(event.awayName);
-  if (!eventHome || !eventAway) return false;
-  const homeNames = match.homeNames.map(normalizedTeamName);
-  const awayNames = match.awayNames.map(normalizedTeamName);
-  // BetBoom markets are side-specific. Never attach odds when provider sides are reversed:
-  // doing so would silently label player/team 1 prices as player/team 2 prices.
-  return homeNames.includes(eventHome) && awayNames.includes(eventAway);
-}
-
 function combinedBookmakerOdds(oddsByBookmaker) {
   const markets = {};
   const activeBookmakers = [];
@@ -330,15 +319,36 @@ function combinedBookmakerOdds(oddsByBookmaker) {
 }
 
 export function mergeBetBoomOdds(events = [], oddsMatches = []) {
+  if (!events.length || !oddsMatches.length) return events;
+  // Keep the sides ordered. Index each normalized home alias once per record.
+  const byHome = new Map();
+  for (const match of oddsMatches) {
+    if (!Array.isArray(match?.homeNames) || !Array.isArray(match.awayNames)) continue;
+    const homes = new Set(match.homeNames.map(normalizedTeamName));
+    const away = new Set(match.awayNames.map(normalizedTeamName));
+    const entry = { match, away };
+    for (const home of homes) {
+      if (!home) continue;
+      if (!byHome.has(home)) byHome.set(home, []);
+      byHome.get(home).push(entry);
+    }
+  }
   return events.map((event) => {
+    const bucket = byHome.get(normalizedTeamName(event.homeName));
+    if (!bucket) return event;
+    const away = normalizedTeamName(event.awayName);
     const eventTime = Date.parse(String(event.startTime ?? ""));
-    if (!Number.isFinite(eventTime)) return event;
-    const candidates = oddsMatches.filter((match) =>
-      namesMatch(event, match) && Math.abs(match.startTimestamp - eventTime) <= 3 * 60 * 60 * 1000
-    );
-    if (candidates.length !== 1) return event;
-    const oddsByBookmaker = candidates[0].oddsByBookmaker ||
-      (candidates[0].betBoomOdds ? { betboom: candidates[0].betBoomOdds } : {});
+    if (!away || !Number.isFinite(eventTime)) return event;
+    let candidate;
+    for (const entry of bucket) {
+      if (entry.away.has(away) && Math.abs(entry.match.startTimestamp - eventTime) <= 3 * 60 * 60 * 1000) {
+        if (candidate) return event; // Ambiguous match: omit prices.
+        candidate = entry.match;
+      }
+    }
+    if (!candidate) return event;
+    const oddsByBookmaker = candidate.oddsByBookmaker ||
+      (candidate.betBoomOdds ? { betboom: candidate.betBoomOdds } : {});
     const combinedOdds = combinedBookmakerOdds(oddsByBookmaker);
     return combinedOdds ? { ...event, betBoomOdds: combinedOdds } : event;
   });

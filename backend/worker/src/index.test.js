@@ -314,3 +314,32 @@ test("BetBoom refresh throttle respects the two-hour interval", () => {
   assert.equal(shouldRunBetBoomRefresh("2026-12-10T10:00:00Z", now), true);
   assert.equal(shouldRunBetBoomRefresh("invalid", now), true);
 });
+
+test("odds index deduplicates aliases but rejects ambiguous matches", () => {
+  const startTime = "2026-12-10T18:00:00Z";
+  const event = { homeName: "Malaga", awayName: "Leeds", startTime };
+  const match = {
+    homeNames: ["Málaga", "MALAGA", "Malaga FC"], awayNames: ["Leeds United", "Leeds"],
+    startTimestamp: Date.parse(startTime) + 10800000,
+    betBoomOdds: { isBettingActive: true, markets: {} },
+  };
+  const merge = (...matches) => mergeBetBoomOdds([event], matches)[0];
+  assert.ok(merge(match).betBoomOdds);
+  assert.equal(merge(match, { ...match }), event);
+  assert.equal(merge({ ...match, startTimestamp: match.startTimestamp + 1 }), event);
+  assert.equal(merge(null, { ...match, awayNames: [] }), event);
+});
+
+test("odds matching does not rescan all aliases for every event", () => {
+  let reads = 0;
+  const events = Array.from({ length: 100 }, (_, i) => ({
+    homeName: "Home " + i, awayName: "Away", startTime: "2026-12-10T18:00:00Z",
+  }));
+  const matches = events.map(event => ({
+    get homeNames() { reads++; return [event.homeName]; },
+    awayNames: ["Away"], startTimestamp: Date.parse(event.startTime),
+    betBoomOdds: { isBettingActive: true, markets: {} },
+  }));
+  assert.ok(mergeBetBoomOdds(events, matches).every(event => event.betBoomOdds));
+  assert.ok(reads <= matches.length * 3);
+});
