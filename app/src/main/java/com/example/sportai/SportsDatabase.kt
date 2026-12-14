@@ -4,6 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.database.Cursor
+import org.json.JSONObject
+import org.json.JSONArray
 
 class SportsDatabase(context: Context) : SQLiteOpenHelper(
     context,
@@ -336,6 +339,40 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
             }
         }
         return snapshots
+    }
+
+    /** One consistent snapshot of every stored row, including odds and the journal. */
+    fun exportBackup(): String {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val tables = JSONObject()
+            for (table in listOf("events", "bets", "odds_snapshots")) {
+                val rows = JSONArray()
+                db.query(table, null, null, null, null, null, null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val row = JSONObject()
+                        for (i in 0 until cursor.columnCount) {
+                            val value: Any = when (cursor.getType(i)) {
+                                Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
+                                Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(i)
+                                Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(i)
+                                Cursor.FIELD_TYPE_STRING -> cursor.getString(i)
+                                else -> error("Unsupported backup value")
+                            }
+                            row.put(cursor.getColumnName(i), value)
+                        }
+                        rows.put(row)
+                    }
+                }
+                tables.put(table, rows)
+            }
+            val backup = JSONObject().put("format", "sport-master-backup")
+                .put("version", 1).put("databaseVersion", db.version)
+                .put("createdAt", java.time.Instant.now().toString()).put("tables", tables)
+            db.setTransactionSuccessful()
+            return backup.toString()
+        } finally { db.endTransaction() }
     }
 
     fun saveBet(bet: BetRecord) {
