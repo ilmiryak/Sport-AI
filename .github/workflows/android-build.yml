@@ -30,6 +30,22 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Restore persistent Lab signing key
+        env:
+          LAB_KEYSTORE: ${{ secrets.ANDROID_LAB_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$LAB_KEYSTORE" ]; then
+            echo "::warning::Permanent Lab key is missing. Tests run, APK publication is disabled."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$LAB_KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+          echo "LAB_SIGNING_READY=true" >> "$GITHUB_ENV"
+
       - name: Run unit tests
         run: gradle testDebugUnitTest
 
@@ -49,11 +65,22 @@ jobs:
           grep -Fxq classes.dex "$RUNNER_TEMP/apk-entries.txt"
           grep -Fxq AndroidManifest.xml "$RUNNER_TEMP/apk-entries.txt"
           sha256sum "$apk"
+          if [ "${LAB_SIGNING_READY:-}" = "true" ]; then
+            keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/lab-cert.der"
+            expected=$(sha256sum "$RUNNER_TEMP/lab-cert.der" | cut -d' ' -f1)
+            "$tools" verify --print-certs "$apk" > "$RUNNER_TEMP/lab-apk-cert.txt"
+            actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/lab-apk-cert.txt")
+            test "$expected" = "$actual"
+            printf 'Signing certificate SHA-256 %s\n' "$expected" > app/build/outputs/apk/debug/signing-certificate.txt
+          fi
 
       - name: Upload APK
+        if: env.LAB_SIGNING_READY == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: sport-master-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/signing-certificate.txt
           if-no-files-found: error
           retention-days: 14
