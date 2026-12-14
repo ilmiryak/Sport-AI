@@ -15,6 +15,16 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +77,10 @@ fun LazyListScope.AnalyticsSection(
         }
     }
 
+    if (selectedSport == "Футбол") {
+        item(key = "football-elo-archive") { FootballHistoryCard() }
+    }
+
     item { AnalyticsSectionTitle("ПРЕДСТОЯЩИЕ МАТЧИ", predictionEvents.size) }
     if (predictionEvents.isEmpty()) {
         item { AnalyticsEmptyState("Нет предстоящих матчей для оценки.") }
@@ -81,7 +95,10 @@ fun LazyListScope.AnalyticsSection(
                 val assessment = remember(event, sportEvents) {
                     MatchPredictionCalculator.predict(event, sportEvents)
                 }
-                MatchPredictionCard(event, assessment)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MatchPredictionCard(event, assessment)
+                    if (selectedSport == "Футбол") FootballEstimate(event, sportEvents)
+                }
             }
         }
     }
@@ -269,5 +286,68 @@ private fun TennisBacktestCard(summary: TennisBacktestSummary) {
         }
         Text("Проверка по сохранённой истории; выборка неполная.",
             color = AnalyticsMuted, fontSize = 10.sp)
+    }
+}
+
+private val archiveLabels = mapOf("all" to "Все", "en" to "Англия", "es" to "Испания",
+    "de" to "Германия", "it" to "Италия", "fr" to "Франция")
+
+@Composable
+private fun FootballHistoryCard() {
+    val assets = LocalContext.current.applicationContext.assets
+    val reports by produceState<List<FootballElo.Report>?>(null, assets) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                assets.open("football-elo.txt").bufferedReader().use { FootballElo.evaluate(it) }
+            } catch (_: java.io.IOException) { emptyList() }
+              catch (_: IllegalArgumentException) { emptyList() }
+              catch (_: java.time.DateTimeException) { emptyList() }
+              catch (_: IndexOutOfBoundsException) { emptyList() }
+        }
+    }
+    var selected by remember { mutableStateOf("all") }
+    AnalyticsCard {
+        Text("Elo  ·  Проверка на истории", color = Color.White, fontWeight = FontWeight.Bold)
+        val current = reports?.find { it.league == selected }
+        if (current == null) {
+            Text(if (reports == null) "Считаем по дням…" else "Архив не прошёл проверку",
+                color = AnalyticsMuted, fontSize = 12.sp)
+        } else {
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                reports.orEmpty().forEach { report ->
+                    FilterChip(selected = report.league == selected, onClick = { selected = report.league },
+                        label = { Text(archiveLabels.getValue(report.league)) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF263B32),
+                            selectedLabelColor = AnalyticsAccent,labelColor = AnalyticsMuted))
+                }
+            }
+            Text("Сезонов: ${current.seasons}  ·  Матчей: ${current.games}  ·  Оценок: ${current.tested}",
+                color = AnalyticsMuted, fontSize = 12.sp)
+            fun line(name: String, loss: Double, brier: Double) =
+                String.format(Locale.US, "%s   ·   Log loss %.4f   ·   Brier %.4f",name,loss,brier)
+            Text(line("Elo",current.loss,current.brier), color = AnalyticsAccent, fontSize = 13.sp)
+            Text(line("Частоты",current.referenceLoss,current.referenceBrier),color = Color.White,fontSize = 13.sp)
+            Text("Меньше — лучше. Каждый прогноз учитывает только предыдущие дни. Минимум 5 игр у каждой команды. Сравнение с частотами исходов лиги, без коэффициентов.",
+                color = AnalyticsMuted,fontSize = 12.sp,lineHeight = 16.sp)
+            Text("OpenFootball · CC0 · полные сезоны в архиве 2020/21–2024/25",
+                color = AnalyticsMuted,fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun FootballEstimate(event: SportEvent, events: List<SportEvent>) {
+    val result by produceState<FootballElo.Estimate?>(null,event,events) {
+        value = withContext(Dispatchers.Default) { FootballElo.upcoming(event,events,System.currentTimeMillis()) }
+    }
+    val estimate = result
+    if (estimate == null) {
+        Text("Elo · нет оценки для этой лиги или выборки", color = AnalyticsMuted, fontSize = 11.sp)
+    } else {
+        val p = estimate.probabilities
+        Text(String.format(Locale.US,"Elo   П1 %.1f%%   Х %.1f%%   П2 %.1f%%",100*p[0],100*p[1],100*p[2]),
+            color = AnalyticsAccent,fontSize = 13.sp)
+        Text("Локальная история сезона · игр ${estimate.homeGames} / ${estimate.awayGames} · выборка может быть неполной",
+            color = AnalyticsMuted,fontSize = 11.sp)
     }
 }

@@ -36,9 +36,24 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
+      - name: Verify APK signature, contents and bundled history
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose "$apk"
+          unzip -tq "$apk"
+          unzip -p "$apk" assets/football-elo.txt | cmp - app/src/main/assets/football-elo.txt
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-entries.txt"
+          grep -Fxq classes.dex "$RUNNER_TEMP/apk-entries.txt"
+          grep -Fxq AndroidManifest.xml "$RUNNER_TEMP/apk-entries.txt"
+          sha256sum "$apk"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: sport-master-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 14
