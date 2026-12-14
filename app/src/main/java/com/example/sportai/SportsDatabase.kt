@@ -375,6 +375,77 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
         } finally { db.endTransaction() }
     }
 
+
+    /** Merge a validated backup atomically. Existing event and journal IDs win. */
+    fun importBackup(text: String): List<Int> {
+        val tables = BackupDocument.parse(text)
+        val db = writableDatabase
+        require(db.version == 5)
+        val counts = mutableListOf<Int>()
+        db.beginTransaction()
+        try {
+            for (table in BackupDocument.tables) {
+                val columns = linkedMapOf<String, Pair<String, Boolean>>()
+                db.rawQuery("PRAGMA table_info(" + table + ")", null).use { c ->
+                    while (c.moveToNext()) columns[c.getString(1)] = c.getString(2) to (c.getInt(3) != 0)
+                }
+                val rows = tables.getJSONArray(table)
+                var added = 0
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    require(row.keys().asSequence().toSet() == columns.keys) { "Invalid columns" }
+                    val values = ContentValues()
+                    for ((name, spec) in columns) {
+                        val v = row.get(name)
+                        when {
+                            v === JSONObject.NULL -> {
+                                require(!spec.second) { "Missing required value" }
+                                values.putNull(name)
+                            }
+                            spec.first == "TEXT" -> {
+                                require(v is String)
+                                values.put(name, v)
+                            }
+                            spec.first == "INTEGER" -> {
+                                require(v is Int || v is Long)
+                                values.put(name, (v as Number).toLong())
+                            }
+                            spec.first == "REAL" -> {
+                                require(v is Number && v.toDouble().isFinite())
+                                values.put(name, v.toDouble())
+                            }
+                            else -> error("Invalid value")
+                        }
+                    }
+                    require(!row.getString(if (table == "odds_snapshots") "event_id" else "id").isBlank())
+                    if (table == "bets") {
+                        require(row.getString("status") in BetStatus.values().map { it.name })
+                        require(row.getDouble("odds") > 1 && row.getDouble("stake") > 0)
+                    }
+                    if (table == "odds_snapshots") {
+                        // Autoincrement IDs belong to each installation. Deduplicate by content.
+                        values.remove("id")
+                        val exists = db.rawQuery(
+                            "SELECT 1 FROM odds_snapshots WHERE event_id=? AND captured_at=? AND signature=? AND odds_json=? LIMIT 1",
+                            arrayOf(row.getString("event_id"),row.getLong("captured_at").toString(),
+                                row.getString("signature"),row.getString("odds_json"))
+                        ).use { it.moveToFirst() }
+                        if (exists) continue
+                    } else {
+                        val exists = db.rawQuery("SELECT 1 FROM " + table + " WHERE id=? LIMIT 1",
+                            arrayOf(row.getString("id"))).use { it.moveToFirst() }
+                        if (exists) continue
+                    }
+                    db.insertOrThrow(table, null, values)
+                    added++
+                }
+                counts.add(added)
+            }
+            db.setTransactionSuccessful()
+            return counts
+        } finally { db.endTransaction() }
+    }
+
     fun saveBet(bet: BetRecord) {
         val values = ContentValues().apply {
             put("id", bet.id)
