@@ -237,3 +237,26 @@ test("SQLite replay restores scores through the Android feed with empty KV", {sk
     }
   } finally { sql.close(); }
 });
+
+import { importCachedFinals } from "./index.js";
+test("cached legacy IDs recover in blocks without overwriting corrections", {skip: Number(process.versions.node.split(".")[0]) < 23}, async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readFileSync } = await import("node:fs");
+  const sql = new DatabaseSync(":memory:");
+  try {
+    sql.exec(readFileSync(new URL("../migrations/0001_create_matches.sql", import.meta.url), "utf8"));
+    const kv = new Map();
+    const env = { D1_ARCHIVE_ENABLED:"true", SPORT_DATA:{get:k=>kv.get(k),put:(k,v)=>kv.set(k,v)},
+      DB:{prepare(q){return {bind:(...args)=>()=>sql.prepare(q).run(...args)}},batch:ss=>ss.forEach(s=>s())} };
+    const rows = Array.from({length:554},(_,i)=>({...football,source:"SportAPI.ai",sport:"Футбол",
+      homeScore:"0",awayScore:"0",startTime:"2025-01-02T10:00:00Z",id:"sportapi-football-"+i,providerEventId:null}));
+    await archiveFootballAndHockeyFeed(env.DB, [{...rows[0],providerEventId:0,homeScore:"3"}]);
+    await importCachedFinals(env,"football",[...rows,{...rows[0],id:"sportapi-football-800",status:"Scheduled"},
+      {...rows[1],id:"sportapi-football-900",providerEventId:55}]);
+    assert.equal(sql.prepare("select count(*) n from matches").get().n,554);
+    assert.equal(sql.prepare("select home_score s from matches where provider_event_id='0'").get().s,"3");
+    await archiveFootballAndHockeyFeed(env.DB,rows.slice(0,20).map((e,i)=>({...e,providerEventId:i,homeScore:"4"})));
+    assert.equal(sql.prepare("select count(*) n from matches where home_score='4'").get().n,20);
+    assert.equal(kv.size,1);
+  } finally { sql.close(); }
+});

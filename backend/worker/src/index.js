@@ -1,4 +1,4 @@
-import { archiveFootballAndHockeyFeed } from "./archive.js";
+import { archiveCompletedMatches, archiveFootballAndHockeyFeed } from "./archive.js";
 import { createExcelArchive } from "./archive-export.js";
 
 const JSON_HEADERS = {
@@ -368,12 +368,16 @@ function oddsFailureCode(error) {
 async function dataHealth(env) {
   let archive = "not_configured";
   let archiveLatest = null;
+  let archiveCounts = [];
   if (env.DB) {
     try {
       const row = await env.DB.prepare("SELECT 1 AS present FROM matches LIMIT 1").first();
       archive = row ? "populated" : "empty";
       if (row && env.D1_ARCHIVE_ENABLED === "true") {
-        archiveLatest = (await env.DB.prepare("SELECT completed_at FROM matches ORDER BY completed_at DESC LIMIT 1").first())?.completed_at ?? null;
+        archiveCounts = (await env.DB.prepare(
+          "SELECT sport, count(*) AS games, min(start_time_utc) AS earliest, max(start_time_utc) AS latest, max(completed_at) AS saved FROM matches GROUP BY sport"
+        ).all()).results;
+        archiveLatest = archiveCounts.map(r => r.saved).sort().pop() ?? null;
       }
     } catch { archive = "unavailable"; }
   }
@@ -398,7 +402,7 @@ async function dataHealth(env) {
       };
     } catch { odds = { state: "unavailable" }; }
   }
-  return json({ archive, archiveLatest, archiveEnabled: env.D1_ARCHIVE_ENABLED === "true", odds }, 200,
+  return json({ archive, archiveLatest, archiveCounts, archiveEnabled: env.D1_ARCHIVE_ENABLED === "true", odds }, 200,
     { "cache-control": "public, max-age=60" });
 }
 
@@ -479,7 +483,11 @@ export async function restoreRecent(env, sport, snapshot) {
       const event = eventBase({id, providerEventId: pid, sport: SPORTS[sport], league: r.league,
         startTime: r.start_time_utc, status: r.status, homeName: r.home_name, awayName: r.away_name,
         homeScore: r.home_score, awayScore: r.away_score, source: r.source});
-      if (event && !events.has(id)) events.set(id, event);
+      const existing = events.get(id);
+      // A stale scheduled/live snapshot must not hide a historical final.
+      if (event && (!existing || (existing.startTime === event.startTime &&
+          existing.homeName === event.homeName && existing.awayName === event.awayName &&
+          !/^(FT|AET|PENS|AP|AOT|finished|final.*)$/i.test(existing.status)))) events.set(id, event);
     }
     return { ...snapshot, events: [...events.values()] };
   } catch {
@@ -528,9 +536,29 @@ export function mergeDailyEvents(previousEvents = [], freshEvents = [], replaced
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 
+// Recover pre-archive SportAPI finals once, without overwriting corrected scores.
+export async function importCachedFinals(env, sport, events) {
+  if (env.D1_ARCHIVE_ENABLED !== "true" || !env.DB || !events?.length || !["football","hockey"].includes(sport)) return;
+  const marker = "meta:archive:import-v1:" + sport;
+  if (await env.SPORT_DATA.get(marker)) return;
+  const now = new Date().toISOString();
+  const candidates = [];
+  for (const e of events) {
+    if (e?.source !== "SportAPI.ai" || e.sport !== SPORTS[sport] || !(Date.parse(e.startTime) < Date.parse(now))) continue;
+    const id = /^sportapi-(football|hockey)-([0-9]+)$/.exec(e.id);
+    if (!id || id[1] !== sport || (e.providerEventId != null && String(e.providerEventId) !== id[2])) continue;
+    candidates.push({...e, providerEventId: (sport === "hockey" ? "nhl:" : "") + id[2]});
+  }
+  const result = await archiveCompletedMatches(env.DB, candidates, now, true);
+  if (result.accepted) await env.SPORT_DATA.put(marker, now);
+}
+
 async function persistDailySnapshot(env, sport, freshEvents, successfulDates, errors) {
   const key = `events:${sport}`;
   const previous = await env.SPORT_DATA.get(key, "json");
+
+  try { await importCachedFinals(env, sport, previous?.events); }
+  catch { console.error("Cached archive import failed", sport); }
 
   // If every request failed, do not rewrite the snapshot: preserve its original timestamp
   // and let its existing TTL expire naturally instead of making stale data look fresh.
