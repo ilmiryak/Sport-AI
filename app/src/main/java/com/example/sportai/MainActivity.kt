@@ -97,7 +97,7 @@ fun SportMasterApp() {
     val upcomingEvents = allEvents.filterNot { MatchStatus.isCompleted(it) || MatchStatus.isUnavailable(it) || MatchStatus.isStaleInProgress(it) }
     val completedEvents = sortEventsByStartTime(allEvents.filter { MatchStatus.isCompleted(it) }, descending = true)
     val visibleUpcomingEvents = upcomingEvents.filter { event ->
-        val live = event.status.contains("live", true) || event.status.contains("in progress", true) ||
+        val live = MatchStatus.isLive(event.status) || event.status.contains("live", true) || event.status.contains("in progress", true) ||
             event.status.contains("в эфире", true) || event.status.contains("идёт", true) ||
             event.status.contains("период", true) || event.status.contains("сет", true)
         when (eventFilter) { "В эфире" -> live; "Предстоящие" -> !live; else -> true }
@@ -220,7 +220,16 @@ fun SportMasterApp() {
                         selected = selectedSection == section,
                         onClick = { selectedSection = section },
                         icon = { Text(when (section) { "События" -> "▦"; "Результаты" -> "▣"; "Аналитика" -> "◈"; "Журнал" -> "▤"; else -> "⚙" }, fontSize = 20.sp) },
-                        label = { Text(section) },
+                        label = {
+                            val shortLabel = when (section) {
+                                "Результаты" -> "Итоги"
+                                "Аналитика" -> "Анализ"
+                                "Настройки" -> "Опции"
+                                else -> section
+                            }
+                            Text(shortLabel, maxLines = 1, softWrap = false, fontSize = 11.sp,
+                                letterSpacing = 0.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, selectedTextColor = Accent,
                             indicatorColor = Color(0xFF263B32), unselectedTextColor = Muted)
                     )
@@ -308,7 +317,12 @@ fun SportMasterApp() {
                 if (!loading && completedEvents.isNotEmpty()) {
                     items(completedEvents, key = { it.id }) { event -> EventCard(event, isResult = true, showOdds = showOdds, onClick = { selectedEvent = event }) }
                 } else if (!loading) {
-                    item { SectionCard("Пока нет результатов", "Когда источник подтвердит завершение матча, он автоматически появится здесь. Перенесённые и отменённые встречи не попадут в результаты.", "История матчей") }
+                    item {
+                        val explanation = if (selectedSport == "Теннис")
+                            "На устройстве пока нет подтверждённых итогов. Основная лента тенниса загружает текущие и предстоящие матчи. Исчезновение матча из эфира не подтверждает результат."
+                        else "Покажем счёт после подтверждения результата. Перенесённые и отменённые встречи сюда не попадут."
+                        SectionCard("Пока нет результатов", explanation, "История матчей")
+                    }
                 }
             } else if (selectedSection == "Аналитика") {
                 AnalyticsSection(
@@ -377,12 +391,12 @@ fun SportMasterApp() {
                         Text(event.homeName.ifBlank { event.name }, color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text(
                             (if (event.sport == "Теннис") "Счёт по сетам: " else "Счёт: ") +
-                                listOf(event.homeScore?.takeIf { it.isNotBlank() } ?: "0", event.awayScore?.takeIf { it.isNotBlank() } ?: "0").joinToString(" : "),
+                                scoreText(event),
                             color = Accent,
                             fontWeight = FontWeight.Bold
                         )
-                        if (event.sport == "Теннис") {
-                            Text("Геймы: " + (event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: "Матч ещё не начался"), color = Muted)
+                        if (!MatchStatus.isScheduled(event.status) && event.sport == "Теннис") {
+                            Text("Геймы: " + (event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: "—"), color = Muted)
                         }
                         Text(event.awayName, color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text("Статус: ${event.status}", color = Muted)
@@ -496,16 +510,9 @@ fun SportMasterApp() {
 
 @Composable
 fun EventCard(event: SportEvent, isResult: Boolean = false, showOdds: Boolean = true, onClick: () -> Unit = {}) {
-    val scheduled = event.status.contains("scheduled", true) ||
-        event.status.contains("not started", true) ||
-        event.status.contains("предстоящ", true) ||
-        event.status.contains("ожидан", true)
+    val scheduled = MatchStatus.isScheduled(event.status)
     val home = event.homeName.ifBlank { event.name }.ifBlank { "Хозяева" }
     val away = event.awayName.ifBlank { "Гости" }
-    val hasScore = !event.homeScore.isNullOrBlank() || !event.awayScore.isNullOrBlank()
-    val homeScore = event.homeScore?.takeIf { it.isNotBlank() } ?: "0"
-    val awayScore = event.awayScore?.takeIf { it.isNotBlank() } ?: "0"
-
     Card(
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(14.dp),
@@ -526,21 +533,21 @@ fun EventCard(event: SportEvent, isResult: Boolean = false, showOdds: Boolean = 
                     modifier = Modifier.weight(1f), maxLines = 1)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        if (hasScore) "$homeScore : $awayScore" else "0 : 0",
+                        if (scheduled) startLabel(event.startTime) else scoreText(event),
                         color = if (event.sport == "Теннис") Color.White else Accent,
-                        fontSize = if (event.sport == "Теннис") 20.sp else 18.sp,
+                        fontSize = if (scheduled) 12.sp else if (event.sport == "Теннис") 20.sp else 18.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    if (event.sport == "Теннис") {
+                    if (!scheduled && event.sport == "Теннис") {
                         Text("СЕТЫ", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
                 Text(away, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
-            if (event.sport == "Теннис") {
+            if (!scheduled && event.sport == "Теннис") {
                 Text(
-                    "Геймы  " + (event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: if (scheduled) "—" else "0 : 0"),
+                    "Геймы  " + (event.tennisGamesScore?.takeIf { it.isNotBlank() } ?: "—"),
                     color = Muted,
                     fontSize = 10.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally)

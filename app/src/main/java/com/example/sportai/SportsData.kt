@@ -198,9 +198,9 @@ class EspnScoreboardProvider : SportsDataSource {
             .let { sortEventsByStartTime(it) }
         val errors = results.mapNotNull { it.message }.distinct()
         val message = when {
-            errors.isNotEmpty() -> "ESPN Scoreboard: ${errors.joinToString("; ")}"
+            errors.isNotEmpty() -> summarizeEspnErrors(errors)
             events.isNotEmpty() -> null
-            else -> "ESPN Scoreboard: источник доступен, но сейчас не вернул событий."
+            else -> "Источник доступен, но сейчас не вернул событий."
         }
         val result = FeedResult(events, "ESPN Scoreboard", now(), message)
         synchronized(cache) { cache[sport] = System.currentTimeMillis() to result }
@@ -500,4 +500,11 @@ internal fun mergePersistedEvent(existing: SportEvent?, incoming: SportEvent): S
         tennisGamesScore = if (incomingRegressesCompletedResult) existing.tennisGamesScore
             else incoming.tennisGamesScore?.takeIf { it.isNotBlank() } ?: existing.tennisGamesScore
     )
+}
+
+internal fun summarizeEspnErrors(errors: List<String>): String {
+    val forbidden = errors.count { it.endsWith("HTTP 403.") }
+    if (forbidden == 0) return errors.joinToString("; ")
+    val message = "Резервная лента · HTTP 403. Доступ запрещён для турниров: $forbidden."
+    return (listOf(message) + errors.filterNot { it.endsWith("HTTP 403.") }).joinToString(" ")
 }
