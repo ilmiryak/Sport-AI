@@ -159,7 +159,7 @@ WHERE matches.home_score IS NOT excluded.home_score OR matches.away_score IS NOT
    OR matches.outcome IS NOT excluded.outcome OR matches.league IS NOT excluded.league
 `;
 
-export async function archiveCompletedMatches(db, matches, now = new Date().toISOString()) {
+export async function archiveCompletedMatches(db, matches, now = new Date().toISOString(), insertOnly = false) {
   if (!db || typeof db.prepare !== "function" || typeof db.batch !== "function") {
     throw new Error("D1 binding DB is not configured");
   }
@@ -168,12 +168,22 @@ export async function archiveCompletedMatches(db, matches, now = new Date().toIS
   const records = matches.map((match) => buildArchiveRecord(match, now)).filter(Boolean);
   if (!records.length) return { accepted: 0, rejected: matches.length };
 
-  const statements = records.map((row) => db.prepare(UPSERT_SQL).bind(
+  const values = records.map((row) => [
     row.matchId, row.sport, row.league, row.startTimeUtc, row.homeName, row.awayName,
     row.homeScore, row.awayScore, row.scoreDetailJson, row.status, row.outcome, row.source,
     row.providerEventId, row.firstSeenAt, row.lastSeenAt, row.completedAt, row.dataQualityFlags,
-  ));
-  for (let n = 0; n < statements.length; n += 50) await db.batch(statements.slice(n, n + 50));
+  ]);
+  const sql = insertOnly ? UPSERT_SQL.split("ON CONFLICT")[0] + " ON CONFLICT(match_id) DO NOTHING" : UPSERT_SQL;
+  if (values.length <= 5) {
+    await db.batch(values.map(row => db.prepare(sql).bind(...row)));
+  } else {
+    // One bound JSON array per block keeps large matchdays within the D1 query budget.
+    const fields = values[0].map((_, i) => "json_extract(value, '$[" + i + "]')").join(",");
+    const bulk = sql.replace(/VALUES \([^)]*\)/, "SELECT " + fields + " FROM json_each(?) WHERE 1");
+    for (let i = 0; i < values.length; i += 100) {
+      await db.batch([db.prepare(bulk).bind(JSON.stringify(values.slice(i, i + 100)))]);
+    }
+  }
   return { accepted: records.length, rejected: matches.length - records.length };
 }
 
