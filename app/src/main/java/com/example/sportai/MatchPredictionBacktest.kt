@@ -41,13 +41,15 @@ object MatchPredictionBacktest {
                 val away = it.awayScore!!.toInt()
                 home >= 0 && away >= 0 && (!isHockey || home != away)
             }
-            .filter { it.homeName.isNotBlank() && it.awayName.isNotBlank() }
+            .filter { it.homeName.isNotBlank() && it.awayName.isNotBlank() && !it.homeName.equals(it.awayName, true) }
+            .filter { it.league.isNotBlank() && it.source.isNotBlank() }
+            .filter { !isFootball || it.status.equals("FT", true) }
             .filter { runCatching { Instant.parse(it.startTime) }.isSuccess }
-            // Count a fixture once when several providers report it.
+            // Count a fixture once within a league; keep the selected source on the target.
             .distinctBy { event ->
                 val time = Instant.parse(event.startTime)
                 val players = listOf(event.homeName.trim().lowercase(), event.awayName.trim().lowercase()).sorted()
-                "$time|${players[0]}|${players[1]}"
+                "${event.league}|$time|${players[0]}|${players[1]}"
             }
             .sortedBy { Instant.parse(it.startTime) }
             .toList()
