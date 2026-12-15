@@ -459,18 +459,44 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
 
 // Keep today's half-hour updates. At :30 reuse the tomorrow slot for
 // one previous UTC date. At :00 and on manual refresh keep tomorrow.
-export function historyOffset(env, scheduledTime) {
+export function currentSeasonStart(now = Date.now()) {
+  const d = new Date(now);
+  return new Date(Date.UTC(d.getUTCFullYear() - (d.getUTCMonth() < 6 ? 1 : 0), 6, 1)).toISOString().slice(0,10);
+}
+
+function historyKey(sport) { return "meta:history:season-cursor:" + sport; }
+
+export async function historyDate(env, sport, scheduledTime) {
   const d = new Date(scheduledTime);
-  if (!env.DB || env.D1_ARCHIVE_ENABLED !== "true" || d.getUTCMinutes() !== 30) return 1;
-  const h = d.getUTCHours();
-  // Three checks for late results each day. The other slots scan older
-  // UTC dates in five-day blocks. Anchor the scan so midnight skips no date.
-  if (h % 8 === 0) return -1;
-  const day = Math.floor((d.getTime() - Date.UTC(2026, 11, 15)) / 86400000);
-  const phase = ((day % 5) + 5) % 5;
-  const slot = h - 1 - Math.floor(h / 8);
-  const age = 2 + phase * 22 + slot;
-  return age > 90 ? -2 : -age;
+  const today = new Date(Number.isFinite(d.getTime()) ? d.getTime() : Date.now()).toISOString().slice(0,10);
+  if (!env.DB || env.D1_ARCHIVE_ENABLED !== "true" || !env.SPORT_DATA ||
+      !Number.isFinite(d.getTime()) || d.getUTCMinutes() !== 30)
+    return shiftDay(today,1);
+  if (d.getUTCHours() % 8 === 0) return shiftDay(today,-1);
+  const start = currentSeasonStart(d.getTime());
+  const newest = shiftDay(today,-2);
+  if (newest < start) return shiftDay(today,-1);
+  let saved;
+  try { saved = await env.SPORT_DATA.get(historyKey(sport)); }
+  catch { return shiftDay(today,-1); }
+  const valid = typeof saved === "string" && /^\d{4}-\d{2}-\d{2}$/.test(saved) &&
+    Number.isFinite(Date.parse(saved)) && new Date(saved).toISOString().slice(0,10) === saved;
+  return valid && saved >= start && saved <= newest ? saved : newest;
+}
+
+function shiftDay(day, offset) {
+  return new Date(Date.parse(day) + offset * 86400000).toISOString().slice(0,10);
+}
+
+export async function advanceHistory(env, sport, day, scheduledTime, fetched, archived) {
+  const d = new Date(scheduledTime);
+  if (!env.DB || env.D1_ARCHIVE_ENABLED !== "true" || !env.SPORT_DATA ||
+      !Number.isFinite(d.getTime()) || d.getUTCMinutes() !== 30 || d.getUTCHours() % 8 === 0 ||
+      !fetched || !archived) return;
+  const today = d.toISOString().slice(0,10);
+  if (day >= shiftDay(today,-1) || day < currentSeasonStart(d.getTime())) return;
+  try { await env.SPORT_DATA.put(historyKey(sport), shiftDay(day,-1)); }
+  catch { console.error("History cursor write failed", sport); }
 }
 
 export async function restoreRecent(env, sport, snapshot) {
@@ -486,7 +512,7 @@ export async function restoreRecent(env, sport, snapshot) {
             ('English Premier League','Premier League (England)','Premier League','Spanish La Liga',
              'La Liga','Italian Serie A','German Bundesliga','French Ligue 1') THEN 0 ELSE 1 END,
              start_time_utc DESC LIMIT 2000`
-    ).bind(sport, utcDate(-90), new Date().toISOString(), utcDate(-21)).all();
+    ).bind(sport, currentSeasonStart(), new Date().toISOString(), utcDate(-21)).all();
     const events = new Map(snapshot.events.map(e => [e.id, e]));
     for (const r of results) {
       const khl = r.source === "SportStatsAPI";
@@ -513,18 +539,20 @@ export async function restoreRecent(env, sport, snapshot) {
 
 
 async function archiveFeedIfEnabled(env, events) {
-  if (env.D1_ARCHIVE_ENABLED !== "true") return;
+  if (env.D1_ARCHIVE_ENABLED !== "true") return false;
   if (!env.DB) {
     console.error("D1 archive is enabled but DB binding is missing");
-    return;
+    return false;
   }
   try {
     const result = await archiveFootballAndHockeyFeed(env.DB, events);
     if (result.accepted || result.rejected) {
       console.log("D1 archive batch", JSON.stringify(result));
     }
+    return true;
   } catch (error) {
     console.error("D1 archive write failed", providerErrorMessage(error));
+    return false;
   }
 }
 
@@ -604,8 +632,8 @@ function moscowDate(offsetDays = 0) {
 
 async function refreshFootball(env, scheduledTime) {
   if (!env.SPORTAPI_KEY) return;
-  const offset = historyOffset(env, scheduledTime);
-  const dates = [utcDate(0), utcDate(offset)];
+  const date = await historyDate(env, "football", scheduledTime);
+  const dates = [utcDate(0), date];
   const results = await Promise.allSettled(dates.map((date) =>
     providerJson(`https://sportapi.ai/api/fixtures/date/${date}`, env.SPORTAPI_KEY, "X-Api-Key")
   ));
@@ -620,16 +648,17 @@ async function refreshFootball(env, scheduledTime) {
       errors.push(result.reason?.message || "ошибка SportAPI.ai");
     }
   });
-  await archiveFeedIfEnabled(env, events);
+  const archived = await archiveFeedIfEnabled(env, events);
+  await advanceHistory(env, "football", date, scheduledTime, results[1].status === "fulfilled", archived);
   await persistDailySnapshot(env, "football",
-    offset < 0 ? events.filter(e => e.startTime.slice(0,10) >= dates[0]) : events,
+    date < dates[0] ? events.filter(e => e.startTime.slice(0,10) >= dates[0]) : events,
     successfulDates.filter(d => d >= dates[0]), errors);
 }
 
 async function refreshHockey(env, scheduledTime) {
   if (!env.SPORTAPI_KEY) return;
-  const offset = historyOffset(env, scheduledTime);
-  const dates = [utcDate(0), utcDate(offset)];
+  const date = await historyDate(env, "hockey", scheduledTime);
+  const dates = [utcDate(0), date];
   const results = await Promise.allSettled(dates.map((date) =>
     providerJson(`https://sportapi.ai/api/hockey/games/date/${date}?league=nhl`, env.SPORTAPI_KEY, "X-Api-Key")
   ));
@@ -644,9 +673,10 @@ async function refreshHockey(env, scheduledTime) {
       errors.push(result.reason?.message || "ошибка SportAPI.ai");
     }
   });
-  await archiveFeedIfEnabled(env, events);
+  const archived = await archiveFeedIfEnabled(env, events);
+  await advanceHistory(env, "hockey", date, scheduledTime, results[1].status === "fulfilled", archived);
   await persistDailySnapshot(env, "hockey",
-    offset < 0 ? events.filter(e => e.startTime.slice(0,10) >= dates[0]) : events,
+    date < dates[0] ? events.filter(e => e.startTime.slice(0,10) >= dates[0]) : events,
     successfulDates.filter(d => d >= dates[0]), errors);
 }
 
