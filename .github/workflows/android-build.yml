@@ -102,7 +102,8 @@ jobs:
             keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/lab-cert.der"
             expected=$(sha256sum "$RUNNER_TEMP/lab-cert.der" | cut -d' ' -f1)
             "$tools" verify --print-certs "$apk" > "$RUNNER_TEMP/lab-apk-cert.txt"
-            actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/lab-apk-cert.txt")
+            actual=$(sed -n 's/^Signer.* certificate SHA-256 digest: //p' "$RUNNER_TEMP/lab-apk-cert.txt")
+            printf 'Expected certificate %s\\nActual certificate %s\\n' "$expected" "$actual"
             test "$expected" = "$actual"
             printf 'Signing certificate SHA-256 %s\n' "$expected" > app/build/outputs/apk/debug/signing-certificate.txt
           fi
