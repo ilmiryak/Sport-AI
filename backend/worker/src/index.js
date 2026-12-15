@@ -1,3 +1,4 @@
+import { refreshMoviOdds } from "./moviodds.js";
 import { archiveCompletedMatches, archiveFootballAndHockeyFeed } from "./archive.js";
 import { createExcelArchive } from "./archive-export.js";
 
@@ -254,13 +255,14 @@ function normalizedTeamName(value) {
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
-const SUPPORTED_BOOKMAKERS = ["melbet", "pari", "marathon", "betboom", "pinnacle"];
+const SUPPORTED_BOOKMAKERS = ["melbet", "pari", "marathon", "betboom", "pinnacle", "bet365"];
 const BOOKMAKER_LABELS = {
   melbet: "Melbet",
   pari: "PARI",
   marathon: "Marathon",
   betboom: "BetBoom",
   pinnacle: "Pinnacle",
+  bet365: "bet365",
 };
 
 export function normalizeBetBoomMatches(payload) {
@@ -382,11 +384,11 @@ async function dataHealth(env) {
     } catch { archive = "unavailable"; }
   }
   let odds = { state: "not_configured" };
-  if (env.SPORT_DATA && env.APISPORT_API_KEY) {
+  if (env.SPORT_DATA && (env.MOVIODDS_API_KEY || env.APISPORT_API_KEY)) {
     try {
       const [attempt, status] = await Promise.all([
-        env.SPORT_DATA.get("meta:betboom:last-attempt-at"),
-        env.SPORT_DATA.get("meta:betboom:last-status", "json"),
+        env.SPORT_DATA.get(env.MOVIODDS_API_KEY ? "meta:movi:last-attempt-at" : "meta:betboom:last-attempt-at"),
+        env.SPORT_DATA.get(env.MOVIODDS_API_KEY ? "meta:movi:last-status" : "meta:betboom:last-status", "json"),
       ]);
       const valid = value => typeof value === "string" && Number.isFinite(Date.parse(value))
         ? new Date(value).toISOString() : null;
@@ -395,7 +397,7 @@ async function dataHealth(env) {
       const pending = lastAttempt && (!checkedAt || Date.parse(lastAttempt) > Date.parse(checkedAt));
       const state = pending ? "no_result" : !checkedAt ? "unknown" :
         !status.ok ? "failed" : !isBetBoomSnapshotFresh(checkedAt) ? "stale" : "ok";
-      odds = { state, lastAttempt, checkedAt,
+      odds = { state, provider: env.MOVIODDS_API_KEY ? "MoviOdds" : "API-Sport.ru", lastAttempt, checkedAt,
         errors: (status?.errors ?? []).map(oddsFailureCode),
         updated: (status?.updated ?? []).filter(item => Object.hasOwn(SPORTS, item?.sport))
           .map(({ sport, count }) => ({ sport, count: Number.isSafeInteger(count) ? count : null })),
@@ -404,6 +406,10 @@ async function dataHealth(env) {
   }
   return json({ archive, archiveLatest, archiveCounts, archiveEnabled: env.D1_ARCHIVE_ENABLED === "true", odds }, 200,
     { "cache-control": "public, max-age=60" });
+}
+
+async function refreshConfiguredOdds(env, scheduledTime = Date.now()) {
+  return env.MOVIODDS_API_KEY ? refreshMoviOdds(env, scheduledTime) : refreshBetBoomOdds(env, scheduledTime);
 }
 
 async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
@@ -420,7 +426,7 @@ async function refreshBetBoomOdds(env, scheduledTime = Date.now()) {
         date_from: dateFrom,
         date_to: dateTo,
         with_bk_odds: "true",
-        bookmaker_ids: SUPPORTED_BOOKMAKERS.join(","),
+        bookmaker_ids: SUPPORTED_BOOKMAKERS.filter(b => b !== "bet365").join(","),
         view: "odds",
         exclude_amateur: "true",
         tz: "Europe/Moscow",
@@ -858,7 +864,7 @@ export default {
         refreshHockey(env),
         refreshKhl(env),
         refreshTennis(env, Date.now()),
-        refreshBetBoomOdds(env, Date.now()),
+        refreshConfiguredOdds(env, Date.now()),
       ];
       ctx.waitUntil(Promise.allSettled(tasks));
       return json({ status: "refresh_started", message: "Обновление данных запущено." }, 202);
@@ -866,7 +872,7 @@ export default {
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
     if (url.pathname === "/health/data") return dataHealth(env);
     if (url.pathname === "/health") {
-      return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA), betBoomConfigured: Boolean(env.APISPORT_API_KEY) });
+      return json({ status: "ok", version: "0.1.0", storageConfigured: Boolean(env.SPORT_DATA), betBoomConfigured: Boolean(env.APISPORT_API_KEY), moviOddsConfigured: Boolean(env.MOVIODDS_API_KEY) });
     }
     if (url.pathname === "/v1/events") {
       const sport = url.searchParams.get("sport");
@@ -935,7 +941,7 @@ export default {
       }
       if (!snapshot) snapshot = { events: [], source: "Нет данных", updatedAt: "—", message: "Снимок данных ещё не получен." };
       if (snapshot?.events?.length) {
-        const oddsSnapshot = await env.SPORT_DATA.get(`odds:${sport}`, "json");
+        const oddsSnapshot = await env.SPORT_DATA.get(env.MOVIODDS_API_KEY ? `odds:movi:${sport}` : `odds:${sport}`, "json");
         if (hasBetBoomOddsSnapshot(oddsSnapshot)) {
           snapshot = {
             ...snapshot,
@@ -957,7 +963,7 @@ export default {
       refreshHockey(env, controller.scheduledTime),
       ...(isKhlScheduledRefreshDue(controller.scheduledTime) ? [refreshKhl(env)] : []),
       refreshTennis(env, controller.scheduledTime),
-      ...(new Date(controller.scheduledTime).getUTCMinutes() === 0 ? [refreshBetBoomOdds(env, controller.scheduledTime)] : []),
+      ...(env.MOVIODDS_API_KEY || new Date(controller.scheduledTime).getUTCMinutes() === 0 ? [refreshConfiguredOdds(env, controller.scheduledTime)] : []),
     ];
     ctx.waitUntil(Promise.allSettled(tasks));
   },
