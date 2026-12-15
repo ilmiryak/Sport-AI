@@ -222,9 +222,9 @@ class SportsDatabase(context: Context) : SQLiteOpenHelper(
                 )
             }
         }
-        // Fetch the complete local history before applying the 500-event cap.
+        // Read the complete local history for predictions and analytics.
         // SQL text ordering is incorrect for ISO-8601 timestamps with different offsets.
-        return sortEventsByStartTime(events, descending = true).take(500)
+        return sortEventsByStartTime(events, descending = true)
     }
 
     private fun saveOddsSnapshot(db: SQLiteDatabase, event: SportEvent) {
