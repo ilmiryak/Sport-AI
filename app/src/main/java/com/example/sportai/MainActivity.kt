@@ -441,7 +441,7 @@ fun SportMasterApp() {
                             val estimate = eventAssessment.prediction
                             if (estimate == null) {
                                 Text(
-                                    "Недостаточно сохранённой истории: нужно минимум 5 более ранних завершённых матчей для каждой команды. Сейчас: ${eventAssessment.homeSampleSize} и ${eventAssessment.awaySampleSize}.",
+                                    "Недостаточно сохранённой истории: нужно минимум 5 более ранних матчей для каждой команды в этой лиге у этого источника. Сейчас: ${eventAssessment.homeSampleSize} и ${eventAssessment.awaySampleSize}.",
                                     color = Muted,
                                     fontSize = 12.sp
                                 )
@@ -464,7 +464,7 @@ fun SportMasterApp() {
                                     fontSize = 11.sp
                                 )
                                 Text(
-                                    "Выборка: ${eventAssessment.homeSampleSize} / ${eventAssessment.awaySampleSize}. Экспериментальная оценка, не откалибрована.",
+                                    "Выборка: ${eventAssessment.homeSampleSize} / ${eventAssessment.awaySampleSize}. Эта лига и источник. Для футбола учитывается только статус FT. Экспериментальная оценка, не откалибрована.",
                                     color = Muted,
                                     fontSize = 10.sp
                                 )

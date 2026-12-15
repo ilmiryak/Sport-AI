@@ -208,7 +208,7 @@ private fun MatchPredictionCard(event: SportEvent, assessment: MatchPredictionAs
         Text(event.league, color = AnalyticsMuted, fontSize = 10.sp)
         if (prediction == null) {
             Text(
-                "Недостаточно истории: ${event.homeName} — ${assessment.homeSampleSize}/5, ${event.awayName} — ${assessment.awaySampleSize}/5.",
+                "Недостаточно истории этой лиги у этого источника: ${event.homeName} — ${assessment.homeSampleSize}/5, ${event.awayName} — ${assessment.awaySampleSize}/5.",
                 color = Color(0xFFFFC857), fontSize = 11.sp
             )
         } else {
@@ -225,7 +225,7 @@ private fun MatchPredictionCard(event: SportEvent, assessment: MatchPredictionAs
                 "ТБ ${prediction.totalLine}: ${prediction.overPercent.toInt()}%  ·  Фора −1.5: ${prediction.homeMinusOnePointFivePercent.toInt()}%",
                 color = AnalyticsMuted, fontSize = 11.sp
             )
-            Text("Выборка: ${assessment.homeSampleSize}/${assessment.awaySampleSize}. Модель не откалибрована.",
+            Text("Выборка: ${assessment.homeSampleSize}/${assessment.awaySampleSize}. Эта лига и источник. Футбол — только FT. Модель не откалибрована.",
                 color = AnalyticsMuted, fontSize = 10.sp)
         }
     }

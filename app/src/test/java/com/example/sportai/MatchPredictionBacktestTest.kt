@@ -93,4 +93,14 @@ class MatchPredictionBacktestTest {
         assertEquals(0, summary.evaluatedMatches)
         assertNull(summary.outcomeBrierScore)
     }
+
+    @Test fun evaluatesIndependentLeaguesSeparatelyAndSkipsExtraTimeFootball() {
+        val target = event("target","2026-12-10T18:00:00Z","Home","Away","2","1")
+        val first = history()+target
+        val second = first.map { it.copy(id="second-"+it.id, league="Other League") }
+        val cup = target.copy(id="cup",status="AET",startTime="2026-12-11T18:00:00Z")
+        val report = MatchPredictionBacktest.evaluate(first+second+cup,"Футбол")
+        assertEquals(22,report.completedCandidates)
+        assertEquals(2,report.evaluatedMatches)
+    }
 }
