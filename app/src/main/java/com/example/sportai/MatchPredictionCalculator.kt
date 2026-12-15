@@ -50,8 +50,11 @@ object MatchPredictionCalculator {
 
         val kickoff = runCatching { Instant.parse(target.startTime) }.getOrNull()
             ?: return MatchPredictionAssessment(null, 0, 0)
-        val home = profile(target.homeName, target.sport, kickoff, events)
-        val away = profile(target.awayName, target.sport, kickoff, events)
+        if (target.source.isBlank() || target.league.isBlank() || target.homeName.isBlank() ||
+            target.awayName.isBlank() || target.homeName.equals(target.awayName, true))
+            return MatchPredictionAssessment(null, 0, 0)
+        val home = profile(target.homeName, target, kickoff, events)
+        val away = profile(target.awayName, target, kickoff, events)
         if (home.sampleSize < MIN_SAMPLE || away.sampleSize < MIN_SAMPLE) {
             return MatchPredictionAssessment(null, home.sampleSize, away.sampleSize)
         }
@@ -114,15 +117,20 @@ object MatchPredictionCalculator {
 
     private fun profile(
         team: String,
-        sport: String,
+        target: SportEvent,
         kickoff: Instant,
         events: List<SportEvent>
     ): TeamProfile {
         val matches = events.asSequence()
-            .filter { it.sport.equals(sport, ignoreCase = true) }
+            .filter { it.sport.equals(target.sport, ignoreCase = true) }
+            .filter { it.league == target.league && it.source == target.source }
+            // Football goal markets require regulation-time scores. A final score
+            // after extra time or penalties does not provide that information.
+            .filter { (target.sport.trim().lowercase() !in setOf("футбол","football")) || it.status.equals("FT", true) }
             .filter { MatchStatus.isCompleted(it) && !MatchStatus.isUnavailable(it) }
             .filter { it.homeScore?.toIntOrNull() != null && it.awayScore?.toIntOrNull() != null }
-            .filter { it.homeName.isNotBlank() && it.awayName.isNotBlank() }
+            .filter { it.homeName.isNotBlank() && it.awayName.isNotBlank() && !it.homeName.equals(it.awayName, true) }
+            .filter { it.homeScore!!.toInt() >= 0 && it.awayScore!!.toInt() >= 0 }
             .filter { runCatching { Instant.parse(it.startTime) }.isSuccess }
             // Multiple feeds can store the same fixture. It must contribute
             // only once to a team's sample, even with reversed sides or offset.
