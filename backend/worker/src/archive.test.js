@@ -184,23 +184,43 @@ test("football/hockey feed archiver excludes tennis and uses normalized feed IDs
   assert.equal(calls[0].values[12], "101");
 });
 
-import { historyOffset, restoreRecent } from "./index.js";
-test("scheduled backfill scans 90 days without extra slots or manual changes", () => {
-  const env = { DB: {}, D1_ARCHIVE_ENABLED: "true" };
-  const dates = new Set();
-  for (let day=0; day<5; day++) {
-    for (let hour=0; hour<24; hour++) {
-      const offset = historyOffset(env, Date.UTC(2026,11,15+day,hour,30));
-      assert.ok(offset >= -90 && offset < 0);
-      if (hour % 8 === 0) assert.equal(offset,-1);
-      dates.add(day + offset);
-    }
-    if (day === 0) for(let d=1;d<=21;d++) assert.ok(dates.has(-d));
+import { historyDate, advanceHistory, currentSeasonStart, restoreRecent } from "./index.js";
+test("season history resumes only after provider and database success", async () => {
+  const values = new Map();
+  const env = { DB:{}, D1_ARCHIVE_ENABLED:"true", SPORT_DATA:{
+    get:k=>values.get(k), put:(k,v)=>values.set(k,v) } };
+  const time = Date.UTC(2026,11,15,1,30);
+  assert.equal(await historyDate(env,"football",time),"2026-12-13");
+  await advanceHistory(env,"football","2026-12-13",time,false,true);
+  await advanceHistory(env,"football","2026-12-13",time,true,false);
+  assert.equal(values.size,0);
+  await assert.doesNotReject(() => advanceHistory({...env, SPORT_DATA:{put(){throw Error("KV unavailable")}}}, "football","2026-12-13",time,true,true));
+  await advanceHistory(env,"football","2026-12-13",time,true,true);
+  assert.equal(await historyDate(env,"football",time),"2026-12-12");
+  assert.equal(await historyDate(env,"hockey",time),"2026-12-13");
+  assert.equal(await historyDate(env,"football",Date.UTC(2026,11,15,8,30)),"2026-12-14");
+  assert.equal(await historyDate(env,"football",Date.UTC(2026,11,15,8,0)),"2026-12-16");
+  assert.equal(await historyDate({},"football",time),"2026-12-16");
+});
+test("season history traverses every date and resets after July boundary", async () => {
+  const values = new Map();
+  const env = {DB:{},D1_ARCHIVE_ENABLED:"true",SPORT_DATA:{get:k=>values.get(k),put:(k,v)=>values.set(k,v)}};
+  assert.equal(currentSeasonStart(Date.UTC(2026,0,1)),"2025-07-01");
+  assert.equal(currentSeasonStart(Date.UTC(2026,6,1)),"2026-07-01");
+  const time=Date.UTC(2026,11,15,1,30);
+  const seen=new Set();
+  for(let n=0;n<167;n++){
+    const day=await historyDate(env,"football",time);
+    if(seen.has(day)) break;
+    seen.add(day);
+    await advanceHistory(env,"football",day,time,true,true);
   }
-  for (let d=4-90; d<4; d++) assert.ok(dates.has(d), "missing date " + d);
-  assert.equal(historyOffset(env),1);
-  assert.equal(historyOffset(env, Date.UTC(2026,11,14,1)),1);
-  assert.equal(historyOffset({}, Date.UTC(2026,11,14,1,30)),1);
+  assert.equal(seen.size,166);
+  assert.ok(seen.has("2026-07-01"));
+  assert.equal(await historyDate(env,"football",Date.UTC(2027,6,3,1,30)),"2027-07-01");
+  values.set("meta:history:season-cursor:football","2026-02-31");
+  assert.equal(await historyDate(env,"football",time),"2026-12-13");
+  assert.equal(await historyDate({...env,SPORT_DATA:{get(){throw Error("KV offline")}}},"football",time),"2026-12-14");
 });
 test("same numeric ID across sports stays separate and restored NHL IDs match Android", async () => {
   const rows = [];
@@ -243,7 +263,7 @@ test("SQLite replay restores scores through the Android feed with empty KV", {sk
       assert.equal(body.events[0].id,"sportapi-"+sport+"-12");
       assert.equal(body.events[0].homeScore,sport==="football"?"0":"3");
     }
-    const older = new Date(Date.now()-55*86400000).toISOString();
+    const older = new Date(Date.now()-120*86400000).toISOString();
     await archiveFootballAndHockeyFeed(db, [
       {...games[0],providerEventId:44,startTime:older,league:"German Bundesliga"},
       {...games[0],providerEventId:45,startTime:older,league:"Other Cup"},
