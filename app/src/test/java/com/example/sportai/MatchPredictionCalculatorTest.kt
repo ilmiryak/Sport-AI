@@ -104,4 +104,34 @@ class MatchPredictionCalculatorTest {
         val assessment = MatchPredictionCalculator.predict(target("Теннис"), history("Теннис"))
         assertNull(assessment.prediction)
     }
+
+    @Test fun excludesOtherLeaguesSourcesAndExtraTimeFromFootballHistory() {
+        val expected = MatchPredictionCalculator.predict(target(),history())
+        val contaminated = history().map {
+            it.copy(id = "foreign-" + it.id, league = "Other", homeScore = "9", awayScore = "0")
+        } + history().map {
+            it.copy(id = "source-" + it.id, source = "Other", homeScore = "9", awayScore = "0")
+        } + history().map { it.copy(id = "cup-" + it.id, status = "AET", homeScore = "9") }
+        assertEquals(expected,MatchPredictionCalculator.predict(target(),history()+contaminated))
+        assertNull(MatchPredictionCalculator.predict(target(),contaminated).prediction)
+    }
+
+    @Test fun invalidDuplicateDoesNotHideValidScoreAndMissingIdentityGivesNoForecast() {
+        val valid = history()
+        val invalid = valid.first().copy(homeScore="-1")
+        assertEquals(MatchPredictionCalculator.predict(target(),valid),
+            MatchPredictionCalculator.predict(target(),listOf(invalid)+valid))
+        for (invalidTarget in listOf(target().copy(source=""),target().copy(league=""),
+            target().copy(awayName="Home"))) {
+            assertNull(MatchPredictionCalculator.predict(invalidTarget,valid).prediction)
+        }
+    }
+
+    @Test fun hockeyHistoryKeepsOvertimeButDoesNotBorrowOtherLeagues() {
+        val base = history("Хоккей").map { it.copy(status="AOT") }
+        val expected = MatchPredictionCalculator.predict(target("Хоккей"),base)
+        assertNotNull(expected.prediction)
+        assertEquals(expected,MatchPredictionCalculator.predict(target("Хоккей"),
+            base + base.map { it.copy(id="other-"+it.id, league="Other",homeScore="12") }))
+    }
 }
