@@ -43,6 +43,39 @@ jobs:
           mkdir -p "$HOME/.android"
           printf '%s' "$LAB_KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
+          cat > "$RUNNER_TEMP/NormalizeLabKey.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.security.*;
+          import java.util.*;
+          public class NormalizeLabKey {
+            public static void main(String[] args) throws Exception {
+              Path path = Path.of(args[0]);
+              char[] password = "android".toCharArray();
+              KeyStore source = KeyStore.getInstance("PKCS12");
+              try (var input = Files.newInputStream(path)) { source.load(input, password); }
+              var aliases = Collections.list(source.aliases());
+              var keys = aliases.stream().filter(alias -> {
+                try { return source.isKeyEntry(alias); }
+                catch (KeyStoreException e) { throw new IllegalStateException(e); }
+              }).toList();
+              if (keys.size() != 1) throw new IllegalStateException("Expected one private signing key");
+              String alias = keys.get(0);
+              Key key = source.getKey(alias, password);
+              var chain = source.getCertificateChain(alias);
+              if (chain == null || chain.length == 0) throw new IllegalStateException("Missing certificate");
+              KeyStore normalized = KeyStore.getInstance("PKCS12");
+              normalized.load(null, password);
+              normalized.setKeyEntry("androiddebugkey", key, password, chain);
+              Path temp = Files.createTempFile(path.getParent(), "normalized", ".p12");
+              try {
+                try (var output = Files.newOutputStream(temp)) { normalized.store(output, password); }
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+              } finally { Files.deleteIfExists(temp); }
+            }
+          }
+          JAVA
+          java "$RUNNER_TEMP/NormalizeLabKey.java" "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
           echo "LAB_SIGNING_READY=true" >> "$GITHUB_ENV"
 
