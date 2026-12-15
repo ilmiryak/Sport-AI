@@ -20,9 +20,9 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".lab"
+            applicationIdSuffix = ".labstable"
             versionNameSuffix = "-lab"
-            manifestPlaceholders["appLabel"] = "Sport AI Lab"
+            manifestPlaceholders["appLabel"] = "Sport AI Lab+"
         }
         release {
             isMinifyEnabled = false
