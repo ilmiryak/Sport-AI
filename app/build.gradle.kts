@@ -18,6 +18,16 @@ android {
         buildConfigField("String", "SPORTS_BACKEND_URL", "\"$backendUrl\"")
     }
 
+    if (System.getenv("LAB_SIGNING_READY") == "true") {
+        signingConfigs.getByName("debug") {
+            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storeType = "PKCS12"
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".labstable"
