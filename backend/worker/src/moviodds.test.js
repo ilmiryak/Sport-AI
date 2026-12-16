@@ -51,3 +51,54 @@ test("MoviOdds shares an hourly guard and never includes the key in URLs or stor
  assert.equal(shouldRefreshMovi(NOW,Date.parse(NOW)+3600000),true);
  assert.equal(shouldRefreshMovi(NOW,Date.parse(NOW)+3599999),false);
 });
+
+const nhlKickoff = "2026-10-03T23:07:00Z";
+const nhlEvent = {
+  id: "nhl-app-1", sport: "Хоккей", league: "National Hockey League",
+  homeName: "Buffalo Sabres", awayName: "Chicago Blackhawks", startTime: nhlKickoff,
+};
+const bhMatch = {
+  id: "197968190", sport: "ice_hockey", league: "NHL",
+  home: "BUF Sabres", away: "CHI Blackhawks", kickoff_utc: nhlKickoff, in_play: false,
+  quotes: [
+    { group_id: "972", line: "To Win", side: "BUF Sabres", odds_dec: 1.9 },
+    { group_id: "972", line: "To Win", side: "CHI Blackhawks", odds_dec: 2.1 },
+  ],
+};
+const hockeySnapshot = (matches = [bhMatch]) => normalizeMoviOdds({ matches }, "hockey", NOW);
+
+test("MoviOdds NHL abbreviations reach the real Worker event response", async () => {
+  const { default: worker } = await import("./index.js");
+  const snapshots = new Map([
+    ["events:hockey", { events: [nhlEvent], updatedAt: NOW }],
+    ["odds:movi:hockey", { matches: hockeySnapshot(), source: "MoviOdds · bet365", updatedAt: NOW }],
+  ]);
+  const env = { MOVIODDS_API_KEY: "local-test-placeholder", SPORT_DATA: { get: async k => snapshots.get(k) } };
+  const response = await worker.fetch(new Request("https://test.invalid/v1/events?sport=hockey"), env, {});
+  assert.equal(response.status, 200);
+  const event = (await response.json()).events.find(e => e.id === nhlEvent.id);
+  const prices = event?.betBoomOdds?.markets?.["bet365:match_winner"]?.stakes;
+  assert.equal(prices?.w1.factor, 1.9);
+  assert.equal(prices?.w2.factor, 2.1);
+});
+
+test("NHL aliases do not match wrong sides, leagues, times, or ambiguous fixtures", () => {
+  for (const event of [
+    { ...nhlEvent, homeName: nhlEvent.awayName, awayName: nhlEvent.homeName },
+    { ...nhlEvent, awayName: "Chicago Wolves" },
+    { ...nhlEvent, league: "AHL" },
+    { ...nhlEvent, sport: "Футбол" },
+    { ...nhlEvent, startTime: "2026-10-04T02:08:00Z" },
+  ]) assert.equal(mergeBetBoomOdds([event], hockeySnapshot())[0].betBoomOdds, undefined);
+
+  for (const matches of [
+    [{ ...bhMatch, league: "AHL" }],
+    [{ ...bhMatch, league: undefined }],
+    [bhMatch, { ...bhMatch, id: "duplicate" }],
+  ]) assert.equal(mergeBetBoomOdds([nhlEvent], hockeySnapshot(matches))[0].betBoomOdds, undefined);
+});
+
+test("An NHL quote found through exact and alias keys is not counted twice", () => {
+  const event = { ...nhlEvent, homeName: bhMatch.home, awayName: bhMatch.away };
+  assert.equal(mergeBetBoomOdds([event], hockeySnapshot())[0].betBoomOdds?.bookmakers[0], "bet365");
+});

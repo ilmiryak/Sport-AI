@@ -255,6 +255,37 @@ function normalizedTeamName(value) {
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+// NHL official team abbreviations. Scope these aliases to NHL on both feeds.
+const NHL_TEAMS = [
+  ["ANA", "Anaheim", "Ducks"], ["BOS", "Boston", "Bruins"], ["BUF", "Buffalo", "Sabres"],
+  ["CAR", "Carolina", "Hurricanes"], ["CBJ", "Columbus", "Blue Jackets"],
+  ["CGY", "Calgary", "Flames"], ["CHI", "Chicago", "Blackhawks"], ["COL", "Colorado", "Avalanche"],
+  ["DAL", "Dallas", "Stars"], ["DET", "Detroit", "Red Wings"], ["EDM", "Edmonton", "Oilers"],
+  ["FLA", "Florida", "Panthers"], ["LAK", "Los Angeles", "Kings"], ["MIN", "Minnesota", "Wild"],
+  ["MTL", "Montreal", "Canadiens"], ["NJD", "New Jersey", "Devils"],
+  ["NSH", "Nashville", "Predators"], ["NYI", "New York", "Islanders"], ["NYR", "New York", "Rangers"],
+  ["OTT", "Ottawa", "Senators"], ["PHI", "Philadelphia", "Flyers"], ["PIT", "Pittsburgh", "Penguins"],
+  ["SEA", "Seattle", "Kraken"], ["SJS", "San Jose", "Sharks"], ["STL", "St. Louis", "Blues"],
+  ["TBL", "Tampa Bay", "Lightning"], ["TOR", "Toronto", "Maple Leafs"], ["UTA", "Utah", "Mammoth"],
+  ["VAN", "Vancouver", "Canucks"], ["VGK", "Vegas", "Golden Knights"], ["WPG", "Winnipeg", "Jets"],
+  ["WSH", "Washington", "Capitals"],
+];
+const NHL_TEAM_ALIASES = new Map(NHL_TEAMS.flatMap(([code, city, nickname]) =>
+  [`${code} ${nickname}`, `${city} ${nickname}`].map(value => [normalizedTeamName(value), code])
+));
+
+function isNhlLeague(value) {
+  const league = normalizedTeamName(value);
+  return league === "nhl" || league === "nationalhockeyleague";
+}
+
+function teamMatchKeys(value, useNhlAliases) {
+  const base = normalizedTeamName(value);
+  if (!base) return [];
+  const nhlCode = useNhlAliases && NHL_TEAM_ALIASES.get(base);
+  return nhlCode ? [base, `nhl:${nhlCode}`] : [base];
+}
+
 const SUPPORTED_BOOKMAKERS = ["melbet", "pari", "marathon", "betboom", "pinnacle", "bet365"];
 const BOOKMAKER_LABELS = {
   melbet: "Melbet",
@@ -326,8 +357,10 @@ export function mergeBetBoomOdds(events = [], oddsMatches = []) {
   const byHome = new Map();
   for (const match of oddsMatches) {
     if (!Array.isArray(match?.homeNames) || !Array.isArray(match.awayNames)) continue;
-    const homes = new Set(match.homeNames.map(normalizedTeamName));
-    const away = new Set(match.awayNames.map(normalizedTeamName));
+    const useNhlAliases = isNhlLeague(match.league) &&
+      Boolean(match.oddsByBookmaker?.bet365?.markets?.match_winner);
+    const homes = new Set(match.homeNames.flatMap(value => teamMatchKeys(value, useNhlAliases)));
+    const away = new Set(match.awayNames.flatMap(value => teamMatchKeys(value, useNhlAliases)));
     const entry = { match, away };
     for (const home of homes) {
       if (!home) continue;
@@ -336,14 +369,15 @@ export function mergeBetBoomOdds(events = [], oddsMatches = []) {
     }
   }
   return events.map((event) => {
-    const bucket = byHome.get(normalizedTeamName(event.homeName));
-    if (!bucket) return event;
-    const away = normalizedTeamName(event.awayName);
+    const useNhlAliases = event.sport === SPORTS.hockey && isNhlLeague(event.league);
+    const home = teamMatchKeys(event.homeName, useNhlAliases);
+    const away = teamMatchKeys(event.awayName, useNhlAliases);
     const eventTime = Date.parse(String(event.startTime ?? ""));
-    if (!away || !Number.isFinite(eventTime)) return event;
+    if (!home.length || !away.length || !Number.isFinite(eventTime)) return event;
+    const candidates = new Set(home.flatMap(key => byHome.get(key) || []));
     let candidate;
-    for (const entry of bucket) {
-      if (entry.away.has(away) && Math.abs(entry.match.startTimestamp - eventTime) <= 3 * 60 * 60 * 1000) {
+    for (const entry of candidates) {
+      if (away.some(key => entry.away.has(key)) && Math.abs(entry.match.startTimestamp - eventTime) <= 3 * 60 * 60 * 1000) {
         if (candidate) return event; // Ambiguous match: omit prices.
         candidate = entry.match;
       }

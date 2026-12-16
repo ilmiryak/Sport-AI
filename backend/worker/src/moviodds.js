@@ -43,6 +43,7 @@ export function normalizeMoviOdds(payload, sport, checkedAt) {
     const required = cfg.draw ? ["w1","x","w2"] : ["w1","w2"];
     if (ambiguous || !required.every(k=>stakes[k])) return [];
     return [{id,startTimestamp,homeNames:[home],awayNames:[away],
+      ...(sport === "hockey" ? { league: clean(m.league) } : {}),
       oddsByBookmaker:{bet365:{isBettingActive:true,markets:{
         [sport === "hockey" ? "match_winner" : "result"]:{
           name:{ru:sport === "hockey" ? "Победа в матче" : "Исход матча"},
